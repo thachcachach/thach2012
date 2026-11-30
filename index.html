@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -259,6 +258,18 @@
     .subtab-btn { padding: 7px 4px; border-radius: 9px; font-size: 11.5px; font-weight: 700; color: var(--muted); text-align: center; }
     .subtab-btn.active { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 
+    /* Bulk Import */
+    .bulk-item {
+      display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px;
+      border: 1px solid var(--border); border-radius: 11px; background: #fff;
+    }
+    .bulk-item.dup { background: #FFFBEB; border-color: #FDE68A; }
+    .bulk-chk {
+      width: 18px; height: 18px; margin-top: 2px; accent-color: var(--teal);
+      flex-shrink: 0; cursor: pointer;
+    }
+    .bulk-list { max-height: 36vh; overflow-y: auto; padding-right: 2px; }
+
     /* Modal & Toast */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 60; background: rgba(18, 25, 66, 0.55);
@@ -266,7 +277,7 @@
     }
     .modal-backdrop.open { display: flex; }
     .modal-box {
-      width: 100%; max-width: 460px; max-height: 88vh; background: #fff; color: var(--navy);
+      width: 100%; max-width: 500px; max-height: 90vh; background: #fff; color: var(--navy);
       border-radius: 18px; overflow: hidden; display: flex; flex-direction: column;
       box-shadow: 0 20px 50px rgba(18, 25, 66, 0.28);
     }
@@ -372,6 +383,7 @@
         slow: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg>',
         srch: '<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5"/></svg>',
         plus: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>',
+        bulk: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
         del: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
         cls: '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>',
         chk: '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>',
@@ -428,18 +440,30 @@
       } catch (e) {}
 
       async function fetchGemini(model, payload, retries = 1) {
-        const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(activeApiKey());
-        let delay = 700;
-        for (let i = 0; i <= retries; i++) {
-          try {
-            const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-            if (res.ok) return await res.json();
-            if ((res.status === 429 || res.status >= 500) && i < retries) { await new Promise((r) => setTimeout(r, delay)); delay *= 2; continue; }
-            throw new Error("HTTP " + res.status);
-          } catch (err) {
-            if (i < retries) { await new Promise((r) => setTimeout(r, delay)); delay *= 2; continue; }
-            throw err;
+        const tryCall = async (mdl, maxTry) => {
+          const url = "https://generativelanguage.googleapis.com/v1beta/models/" + mdl + ":generateContent?key=" + encodeURIComponent(activeApiKey());
+          let delay = 700;
+          for (let i = 0; i <= maxTry; i++) {
+            try {
+              const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+              if (res.ok) return await res.json();
+              if (res.status === 404) { const e404 = new Error("HTTP 404"); e404.code = 404; throw e404; }
+              if ((res.status === 429 || res.status >= 500) && i < maxTry) { await new Promise((r) => setTimeout(r, delay)); delay *= 2; continue; }
+              throw new Error("HTTP " + res.status);
+            } catch (err) {
+              if (err && err.code === 404) throw err;
+              if (i < maxTry) { await new Promise((r) => setTimeout(r, delay)); delay *= 2; continue; }
+              throw err;
+            }
           }
+        };
+        try {
+          return await tryCall(model, retries);
+        } catch (err) {
+          if (err && err.code === 404 && model === "gemini-3-flash-preview") {
+            return await tryCall("gemini-2.5-flash", retries);
+          }
+          throw err;
         }
       }
 
@@ -868,11 +892,222 @@
       }
 
       // =========================================================================
-      // 6. TAB 1: SỔ TỪ
+      // 6. TAB 1: SỔ TỪ & NHẬP HÀNG LOẠT (BULK IMPORT AI / OFFLINE)
       // =========================================================================
       const vUI = { q: "", loading: false, res: null, err: "", f: "all", srch: "", decks: false, chunk: false, cIdx: 0 };
+      const bulkUI = { raw: "", busy: false, status: "", err: "", items: [], modeUsed: "" };
       const aPill = (a) => a === "der" ? "pill-der" : (a === "die" ? "pill-die" : (a === "das" ? "pill-das" : "pill-neutral"));
       const aTxt = (a) => a === "der" ? "text-der" : (a === "die" ? "text-die" : (a === "das" ? "text-das" : ""));
+
+      const getBulkRawLines = (raw) => String(raw || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim().replace(/^\s*(?:\d+[\.\)\-]\s+|[\-\*\•\+]\s+)/, "").trim())
+        .filter(Boolean);
+
+      function splitBulkPair(line) {
+        if (line.indexOf("\t") >= 0) {
+          const i = line.indexOf("\t");
+          return [line.slice(0, i).trim(), line.slice(i + 1).trim()];
+        }
+        const mSpDash = line.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+        if (mSpDash) return [mSpDash[1].trim(), mSpDash[2].trim()];
+        const mSep = line.match(/^([^:=;|]+?)[:=;|]\s*(.+)$/);
+        if (mSep) return [mSep[1].trim(), mSep[2].trim()];
+        const mDash = line.match(/^(.+?)[-–—](.+)$/);
+        if (mDash) {
+          const l = mDash[1].trim(), r = mDash[2].trim();
+          const hasVi = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ\s]/i.test(r);
+          if (l.length > 1 && hasVi) return [l, r];
+        }
+        return [line.trim(), ""];
+      }
+
+      function findBuiltinByQuery(txt) {
+        const clean = String(txt || "").trim().toLowerCase().replace(/^(der|die|das)\s+/i, "").trim();
+        if (!clean) return null;
+        if (BUILTIN_DICT[clean]) return BUILTIN_DICT[clean];
+        for (const r of DICT_ROWS) {
+          const ms = r[4].toLowerCase().split(/[,/]/).map((s) => s.trim());
+          if (ms.includes(clean)) return toObj(r);
+        }
+        return null;
+      }
+
+      function markBulkItems(rawList) {
+        const existing = new Set(state.vocab.map((v) => v.word.toLowerCase()));
+        const seen = new Set();
+        return rawList.map((it) => {
+          const word = String(it.word || "").trim();
+          const key = word.toLowerCase();
+          const dup = !key || existing.has(key) || seen.has(key);
+          if (key) seen.add(key);
+          return {
+            word,
+            article: ["der", "die", "das"].includes(String(it.article || "").toLowerCase()) ? String(it.article).toLowerCase() : "",
+            pos: String(it.pos || "Từ vựng").trim(),
+            ipa: String(it.ipa || "").trim(),
+            meaning: String(it.meaning || "").trim(),
+            exampleDe: String(it.exampleDe || "").trim(),
+            exampleVi: String(it.exampleVi || "").trim(),
+            dup,
+            sel: !dup
+          };
+        }).filter((it) => it.word);
+      }
+
+      function processBulkOffline() {
+        const lines = getBulkRawLines(bulkUI.raw);
+        bulkUI.err = "";
+        if (!lines.length) {
+          bulkUI.err = "Hãy dán ít nhất 1 dòng từ vựng vào ô bên trên.";
+          openBulkModal();
+          return;
+        }
+        const parsed = lines.map((line) => {
+          const pair = splitBulkPair(line);
+          let left = pair[0], right = pair[1];
+          let art = "", word = left;
+          const mArt = left.match(/^(der|die|das)\s+(.+)$/i);
+          if (mArt) { art = mArt[1].toLowerCase(); word = mArt[2].trim(); }
+          const hit = findBuiltinByQuery(word) || (!right ? findBuiltinByQuery(left) : null);
+          if (hit) {
+            return {
+              word: hit.word,
+              article: art || hit.article,
+              pos: hit.pos,
+              ipa: hit.ipa,
+              meaning: right || hit.meaning,
+              exampleDe: hit.exampleDe,
+              exampleVi: hit.exampleVi
+            };
+          }
+          return {
+            word: word,
+            article: art,
+            pos: art ? "Danh từ" : "Từ vựng",
+            ipa: "",
+            meaning: right || "(Chưa có nghĩa)",
+            exampleDe: "",
+            exampleVi: ""
+          };
+        });
+        bulkUI.items = markBulkItems(parsed);
+        bulkUI.modeUsed = "offline";
+        openBulkModal();
+        enqueuePrefetch(bulkUI.items.slice(0, 3).map((x) => x.article ? (x.article + " " + x.word) : x.word));
+      }
+
+      async function processBulkAI() {
+        const lines = getBulkRawLines(bulkUI.raw);
+        bulkUI.err = "";
+        if (!lines.length) {
+          bulkUI.err = "Hãy dán ít nhất 1 dòng từ vựng vào ô bên trên.";
+          openBulkModal();
+          return;
+        }
+        if (!isOnline) {
+          bulkUI.err = "Đang ngoại tuyến — hãy dùng nút 'Tách nhanh (Offline)' bên cạnh để tạo thẻ ngay không cần mạng.";
+          openBulkModal();
+          return;
+        }
+        if (!activeApiKey()) {
+          bulkUI.err = "Chưa gắn Gemini API Key. Bấm biểu tượng ⚙️ Cài đặt để dán Key miễn phí, hoặc dùng nút 'Tách nhanh (Offline)'.";
+          openBulkModal();
+          return;
+        }
+
+        bulkUI.busy = true;
+        bulkUI.items = [];
+        bulkUI.modeUsed = "ai";
+        const BATCH = 20;
+        const batches = [];
+        for (let i = 0; i < lines.length; i += BATCH) batches.push(lines.slice(i, i + BATCH));
+
+        const collected = [];
+        try {
+          for (let b = 0; b < batches.length; b++) {
+            bulkUI.status = batches.length > 1
+              ? ("Đang tạo thẻ AI đợt " + (b + 1) + "/" + batches.length + " (" + batches[b].length + " từ)...")
+              : ("AI đang tự điền mạo từ, IPA & ví dụ cho " + batches[b].length + " từ...");
+            openBulkModal();
+
+            const numbered = batches[b].map((ln, idx) => (idx + 1) + ". " + ln).join("\n");
+            const prompt =
+              "Bạn là từ điển tiếng Đức trình độ A1 cho người Việt. Xử lý danh sách sau (mỗi dòng có thể là 'Từ Đức - Nghĩa Việt', chỉ từ tiếng Đức, hoặc chỉ từ tiếng Việt).\n" +
+              "Với MỖI dòng theo đúng thứ tự, trả về object trong mảng items gồm:\n" +
+              "- word: từ tiếng Đức chuẩn (danh từ viết hoa chữ cái đầu, KHÔNG kèm der/die/das trong trường word)\n" +
+              "- article: 'der', 'die', 'das' nếu là danh từ số ít; chuỗi rỗng '' nếu không phải danh từ\n" +
+              "- pos: từ loại bằng tiếng Việt (Danh từ, Động từ, Động từ tách, Tính từ, Trạng từ, Thán từ, Cụm từ)\n" +
+              "- ipa: phiên âm IPA chuẩn tiếng Đức (VD: /ˈbaːnhoːf/)\n" +
+              "- meaning: nghĩa tiếng Việt ngắn gọn, giữ ý nghĩa người dùng đã ghi nếu hợp lý\n" +
+              "- exampleDe: 1 câu ví dụ tiếng Đức ngắn gọn chuẩn A1 dùng từ đó\n" +
+              "- exampleVi: bản dịch tiếng Việt của câu ví dụ\n\nDanh sách:\n" + numbered;
+
+            const d = await fetchGemini("gemini-3-flash-preview", {
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    items: {
+                      type: "ARRAY",
+                      items: {
+                        type: "OBJECT",
+                        properties: {
+                          word: { type: "STRING" },
+                          article: { type: "STRING" },
+                          pos: { type: "STRING" },
+                          ipa: { type: "STRING" },
+                          meaning: { type: "STRING" },
+                          exampleDe: { type: "STRING" },
+                          exampleVi: { type: "STRING" }
+                        },
+                        required: ["word", "article", "pos", "ipa", "meaning", "exampleDe", "exampleVi"]
+                      }
+                    }
+                  },
+                  required: ["items"]
+                }
+              }
+            }, 1);
+
+            const parsed = JSON.parse(d.candidates[0].content.parts[0].text);
+            if (parsed && Array.isArray(parsed.items)) {
+              parsed.items.forEach((it) => { if (it && it.word) collected.push(it); });
+            }
+          }
+          if (!collected.length) {
+            bulkUI.err = "AI không đọc được từ nào trong danh sách. Hãy kiểm tra lại định dạng hoặc thử 'Tách nhanh (Offline)'.";
+          } else {
+            bulkUI.items = markBulkItems(collected);
+            enqueuePrefetch(bulkUI.items.slice(0, 3).flatMap((x) => [x.article ? (x.article + " " + x.word) : x.word, x.exampleDe]));
+          }
+        } catch (err) {
+          if (collected.length) {
+            bulkUI.items = markBulkItems(collected);
+            bulkUI.err = "Đã xử lý được " + collected.length + " từ, các dòng còn lại gặp lỗi mạng/API (" + (err.message || "lỗi") + ").";
+          } else {
+            bulkUI.err = "Không gọi được AI (" + (err.message || "kiểm tra API Key trong ⚙️") + "). Bạn vẫn có thể bấm 'Tách nhanh (Offline)'.";
+          }
+        }
+        bulkUI.busy = false;
+        bulkUI.status = "";
+        if (modalMode === "bulk-add") openBulkModal();
+      }
+
+      function saveBulkItems() {
+        const picked = bulkUI.items.filter((it) => it.sel && it.word);
+        if (!picked.length) { showToast("Chưa chọn thẻ nào để lưu."); return; }
+        const newCards = picked.map((it) => mkWord(it));
+        state.vocab = newCards.concat(state.vocab);
+        saveState();
+        enqueuePrefetch(newCards.slice(0, 4).flatMap((v) => [v.article ? (v.article + " " + v.word) : v.word, v.exampleDe]));
+        bulkUI.raw = ""; bulkUI.items = []; bulkUI.err = ""; bulkUI.modeUsed = "";
+        closeModal();
+        render();
+        showToast("Đã thêm " + newCards.length + " thẻ từ mới vào Sổ từ!");
+      }
 
       async function lookupWord(q) {
         const c = String(q || "").trim(); if (!c) return;
@@ -930,7 +1165,8 @@
             '<form id="dict-form" class="row"><input id="dict-inp" class="input flex-1" value="' + esc(vUI.q) + '" placeholder="Nhập từ Đức hoặc Việt (VD: Bahnhof, nước)..." /><button type="submit" class="btn btn-teal btn-sm">' + IC.srch + '<span>Tra</span></button></form></div>' +
           dHtml +
           '<div class="row-wrap">' +
-            '<button type="button" class="btn btn-navy btn-sm" data-action="open-add">' + IC.plus + '<span>Thêm từ</span></button>' +
+            '<button type="button" class="btn btn-teal btn-sm" data-action="open-bulk">' + IC.bulk + '<span>Nhập hàng loạt</span></button>' +
+            '<button type="button" class="btn btn-navy btn-sm" data-action="open-add">' + IC.plus + '<span>Thêm 1 từ</span></button>' +
             '<button type="button" class="btn btn-outline btn-sm" data-action="tog-decks">5 Bộ từ A1</button>' +
             '<button type="button" class="btn ' + (vUI.chunk ? 'btn-indigo' : 'btn-outline') + ' btn-sm" data-action="tog-chunk">Gom cụm 4 từ</button>' +
           '</div>' +
@@ -1271,7 +1507,7 @@
       }
 
       // =========================================================================
-      // 11. MODALS: SETTINGS (API KEY + PWA + BACKUP) & ADD WORD
+      // 11. MODALS: SETTINGS, BULK IMPORT & ADD SINGLE WORD
       // =========================================================================
       function closeModal() { modalMode = null; const b = document.getElementById("modal-bg"); if (b) b.classList.remove("open"); }
       function openModal(mode, title, html) {
@@ -1287,7 +1523,7 @@
         openModal("settings", "Cài đặt API Key, PWA & Sao lưu",
           '<div class="stack-md">' +
             '<div class="card stack-xs" style="background:#F8FAFC"><div class="row-between"><span class="text-xs font-extrabold text-muted">GEMINI API KEY CÁ NHÂN</span><span class="pill ' + (k ? 'pill-teal' : 'pill-amber') + '">' + (k ? 'Đã lưu Key' : 'Chưa gắn Key riêng') + '</span></div>' +
-              '<div class="text-xs text-muted">Dùng miễn phí cho Đọc giọng AI, Tra từ AI, Chấm Phát âm &amp; Viết khi tách thành App. Lấy key miễn phí tại <b>aistudio.google.com</b> → Get API key.</div>' +
+              '<div class="text-xs text-muted">Dùng miễn phí cho Đọc giọng AI, Tra từ AI, Nhập hàng loạt AI, Chấm Phát âm &amp; Viết. Lấy key miễn phí tại <b>aistudio.google.com</b> → Get API key.</div>' +
               '<div class="row"><input id="set-key" type="' + (showKey ? 'text' : 'password') + '" class="input flex-1 mono" value="' + esc(k) + '" placeholder="AIzaSy..." /><button type="button" class="btn btn-outline btn-xs" data-action="tog-k">' + (showKey ? 'Ẩn' : 'Hiện') + '</button></div>' +
               '<div class="row-wrap"><button type="button" class="btn btn-teal btn-xs" data-action="save-k">Lưu Key</button><button type="button" class="btn btn-navy btn-xs" data-action="test-k">Test kết nối AI</button><button type="button" class="btn btn-danger btn-xs" data-action="del-k">Xóa Key</button></div>' +
               (testMsg ? '<div class="text-xs font-bold" style="color:var(--navy)">' + esc(testMsg) + '</div>' : '') + '</div>' +
@@ -1300,9 +1536,65 @@
         );
       }
 
+      function openBulkModal() {
+        const linesCnt = getBulkRawLines(bulkUI.raw).length;
+        const selCnt = bulkUI.items.filter((x) => x.sel).length;
+        const dupCnt = bulkUI.items.filter((x) => x.dup).length;
+
+        const previewHtml = bulkUI.busy
+          ? '<div class="card row" style="background:var(--teal-l);border-color:#99E8DC"><span class="spinner dark"></span><span class="text-sm font-bold">' + esc(bulkUI.status || "AI đang xử lý danh sách từ...") + '</span></div>'
+          : (bulkUI.items.length
+            ? '<div class="stack-xs">' +
+                '<div class="row-between"><span class="text-xs font-extrabold text-muted">XEM TRƯỚC (' + bulkUI.items.length + ' TỪ' + (dupCnt ? (' • ' + dupCnt + ' trùng') : '') + ')</span><div class="row"><button type="button" class="btn btn-soft btn-xs" data-action="bulk-all">' + (selCnt === bulkUI.items.length ? 'Bỏ chọn' : 'Chọn tất cả') + '</button></div></div>' +
+                '<div class="bulk-list stack-xs">' +
+                  bulkUI.items.map((it, idx) => {
+                    const spk = it.article ? (it.article + " " + it.word) : it.word;
+                    return '<div class="bulk-item ' + (it.dup ? 'dup' : '') + '">' +
+                      '<input type="checkbox" class="bulk-chk" data-bulk-chk="' + idx + '" ' + (it.sel ? 'checked' : '') + ' />' +
+                      '<div class="flex-1" style="min-width:0">' +
+                        '<div class="row-wrap">' +
+                          (it.article ? '<span class="pill ' + aPill(it.article) + '">' + esc(it.article) + '</span>' : '') +
+                          '<span class="font-extrabold ' + aTxt(it.article) + '">' + esc(it.word) + '</span>' +
+                          (it.ipa ? '<span class="text-xs mono text-sub">' + esc(it.ipa) + '</span>' : '') +
+                          (it.dup ? '<span class="pill pill-amber">Đã có</span>' : '') +
+                        '</div>' +
+                        '<div class="text-sm font-bold" style="margin-top:2px">' + esc(it.meaning) + '</div>' +
+                        (it.exampleDe ? '<div class="text-xs text-muted" style="margin-top:3px">' + esc(it.exampleDe) + (it.exampleVi ? (' — ' + esc(it.exampleVi)) : '') + '</div>' : '') +
+                      '</div>' +
+                      '<div class="row">' +
+                        '<button type="button" class="icon-btn teal" style="width:28px;height:28px" data-action="spk" data-t="' + esc(spk) + '" data-r="1">' + IC.spk + '</button>' +
+                        '<button type="button" class="icon-btn" style="width:28px;height:28px;color:var(--sub)" data-action="bulk-rm" data-i="' + idx + '">' + IC.del + '</button>' +
+                      '</div>' +
+                    '</div>';
+                  }).join("") +
+                '</div>' +
+                '<button type="button" id="bulk-save-btn" class="btn btn-teal btn-block" data-action="bulk-save" ' + (!selCnt ? 'disabled' : '') + '>+ Lưu ' + selCnt + ' thẻ vào Sổ từ</button>' +
+              '</div>'
+            : '');
+
+        openModal("bulk-add", "Nhập từ hàng loạt (AI & Offline)",
+          '<div class="stack-sm">' +
+            '<div class="text-xs text-muted" style="background:#F8FAFC;border:1px solid var(--border);border-radius:10px;padding:8px 10px">' +
+              'Dán mỗi từ <b>1 dòng</b> (hỗ trợ <span class="mono">Brot - bánh mì</span>, <span class="mono">der Zug: tàu</span>, hoặc chỉ dán từ Đức/Việt). AI tự thêm <b>der/die/das, IPA, câu ví dụ &amp; phát âm</b> trong 1 chạm.' +
+            '</div>' +
+            '<div class="stack-xs">' +
+              '<div class="row-between"><span id="bulk-cnt" class="text-xs font-extrabold text-muted">' + linesCnt + ' dòng đã nhập</span><div class="row"><button type="button" class="btn btn-soft btn-xs" data-action="bulk-sample" ' + (bulkUI.busy ? 'disabled' : '') + '>Điền mẫu thử</button><button type="button" class="btn btn-soft btn-xs" data-action="bulk-clr" ' + (bulkUI.busy ? 'disabled' : '') + '>Xóa trắng</button></div></div>' +
+              '<textarea id="bulk-raw" class="textarea" style="min-height:112px" ' + (bulkUI.busy ? 'readonly' : '') + ' placeholder="Ví dụ:\ndas Brot - bánh mì\nBahnhof: nhà ga\nschlafen\nbệnh viện">' + esc(bulkUI.raw) + '</textarea>' +
+            '</div>' +
+            '<div class="grid-2">' +
+              '<button type="button" class="btn btn-teal btn-sm" data-action="bulk-ai" ' + (bulkUI.busy ? 'disabled' : '') + '>' + (bulkUI.busy ? '<span class="spinner"></span><span>Đang tạo...</span>' : (IC.ai + '<span>Tạo thẻ AI</span>')) + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="bulk-off" ' + (bulkUI.busy ? 'disabled' : '') + '>Tách nhanh (Offline)</button>' +
+            '</div>' +
+            (bulkUI.err ? '<div class="text-xs font-bold" style="background:var(--red-bg);color:#B91C1C;padding:8px 10px;border-radius:10px">' + esc(bulkUI.err) + '</div>' : '') +
+            previewHtml +
+          '</div>'
+        );
+      }
+
       function openAddWordModal() {
-        openModal("add-word", "Thêm từ mới vào Sổ từ",
+        openModal("add-word", "Thêm 1 từ vào Sổ từ",
           '<form id="add-w-form" class="stack-sm">' +
+            '<div class="row-between" style="background:var(--teal-l);border:1px solid #B2EFE5;border-radius:10px;padding:7px 10px"><span class="text-xs font-bold" style="color:var(--teal-d)">Có nhiều từ cùng lúc?</span><button type="button" class="btn btn-teal btn-xs" data-action="open-bulk">Mở Nhập hàng loạt</button></div>' +
             '<div class="grid-2"><select id="aw-art" class="select"><option value="">Không mạo từ</option><option value="der">der (đực)</option><option value="die">die (cái)</option><option value="das">das (trung)</option></select><input id="aw-pos" class="input" placeholder="Từ loại (Danh từ...)" value="Danh từ" /></div>' +
             '<input id="aw-word" class="input" required placeholder="Từ tiếng Đức (VD: Bahnhof)..." />' +
             '<input id="aw-mean" class="input" required placeholder="Nghĩa tiếng Việt (VD: Nhà ga)..." />' +
@@ -1367,8 +1659,24 @@
             document.body.appendChild(a); a.click(); a.remove(); showToast("Đã tải file sao lưu JSON."); return;
           }
 
-          // Vocab actions
+          // Vocab & Bulk actions
           if (act === "open-add") { openAddWordModal(); return; }
+          if (act === "open-bulk") { bulkUI.err = ""; openBulkModal(); return; }
+          if (act === "bulk-sample") { bulkUI.raw = "das Brot - bánh mì\nBahnhof: nhà ga\nschlafen\nbệnh viện"; bulkUI.err = ""; bulkUI.items = []; openBulkModal(); return; }
+          if (act === "bulk-clr") { bulkUI.raw = ""; bulkUI.items = []; bulkUI.err = ""; openBulkModal(); return; }
+          if (act === "bulk-ai") { processBulkAI(); return; }
+          if (act === "bulk-off") { processBulkOffline(); return; }
+          if (act === "bulk-all") {
+            const allSel = bulkUI.items.every((x) => x.sel);
+            bulkUI.items.forEach((x) => { x.sel = !allSel; });
+            openBulkModal(); return;
+          }
+          if (act === "bulk-rm") {
+            const idx = parseInt(btn.getAttribute("data-i"), 10);
+            if (!isNaN(idx)) bulkUI.items.splice(idx, 1);
+            openBulkModal(); return;
+          }
+          if (act === "bulk-save") { saveBulkItems(); return; }
           if (act === "tog-decks") { vUI.decks = !vUI.decks; render(); return; }
           if (act === "tog-chunk") { vUI.chunk = !vUI.chunk; vUI.cIdx = 0; render(); return; }
           if (act === "v-fil") { vUI.f = btn.getAttribute("data-f"); vUI.cIdx = 0; render(); return; }
@@ -1454,6 +1762,11 @@
           const t = e.target;
           if (!t) return;
           if (t.id === "v-srch") { vUI.srch = t.value; render(); const el = document.getElementById("v-srch"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+          else if (t.id === "bulk-raw") {
+            bulkUI.raw = t.value;
+            const c = document.getElementById("bulk-cnt");
+            if (c) c.textContent = getBulkRawLines(bulkUI.raw).length + " dòng đã nhập";
+          }
           else if (t.id === "pr-inp") { pr.inp = t.value; }
           else if (t.id === "ex-mail") { exUI.mail = t.value; }
           else if (t.hasAttribute("data-ex-f")) { exUI.fV[t.getAttribute("data-ex-f")] = t.value; }
@@ -1463,6 +1776,16 @@
 
       document.addEventListener("change", (e) => {
         try {
+          if (e.target && e.target.hasAttribute("data-bulk-chk")) {
+            const idx = parseInt(e.target.getAttribute("data-bulk-chk"), 10);
+            if (!isNaN(idx) && bulkUI.items[idx]) {
+              bulkUI.items[idx].sel = !!e.target.checked;
+              const cnt = bulkUI.items.filter((x) => x.sel).length;
+              const sb = document.getElementById("bulk-save-btn");
+              if (sb) { sb.textContent = "+ Lưu " + cnt + " thẻ vào Sổ từ"; sb.disabled = !cnt; }
+            }
+            return;
+          }
           if (e.target && e.target.id === "imp-json" && e.target.files && e.target.files[0]) {
             const fr = new FileReader();
             fr.onload = () => {
