@@ -81,6 +81,19 @@
       background: var(--teal); border: 1.5px solid var(--navy);
     }
     .gear-dot.offline { background: var(--amber); }
+    .auth-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px;
+      background: var(--teal); color: var(--navy); font-size: 11.5px; font-weight: 800; max-width: 116px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .auth-pill.free { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .auth-pill.pro { background: linear-gradient(135deg, #F59E0B, #FBBF24); color: #121942; }
+    .pro-lock-card { border-style: dashed; background: #FAFBFF; }
+    .adv-details summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); list-style: none; display: flex; align-items: center; justify-content: space-between; }
+    .adv-details summary::-webkit-details-marker { display: none; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #E2E8F0; padding: 3px; border-radius: 12px; }
+    .auth-tab-btn { padding: 8px; border-radius: 9px; font-size: 13px; font-weight: 800; color: var(--muted); text-align: center; }
+    .auth-tab-btn.active { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 
     /* Top 5-Tab Bar */
     .tab-bar { background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 52px; z-index: 35; }
@@ -310,6 +323,9 @@
           <span id="hdr-due-dot" class="due-dot"></span>
           <span id="hdr-due-txt">0 đến hạn</span>
         </button>
+        <button type="button" id="hdr-auth-btn" class="auth-pill" data-action="open-auth" aria-label="Tài khoản">
+          <span>Đăng nhập</span>
+        </button>
         <button type="button" class="gear-btn" data-action="open-settings" aria-label="Cài đặt API Key & PWA">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="3"/>
@@ -394,7 +410,10 @@
         play: '<svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
         cmp: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>',
         lock: '<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 018 0v4"/></svg>',
-        dl: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>'
+        dl: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>',
+        user: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 20a8 8 0 0116 0"/></svg>',
+        sync: '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.6 9A7 7 0 0119 7.5M18.4 15A7 7 0 015 16.5"/></svg>',
+        star: '<svg width="13" height="13" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1L12 2z"/></svg>'
       };
 
       let toastTimer = null;
@@ -410,17 +429,268 @@
       }
 
       // =========================================================================
-      // 2. PWA, NETWORK & GEMINI API CLIENT (`deutsch_a1_api_key`)
+      // 2. PWA, SUPABASE AUTH/SYNC, FREEMIUM & GEMINI PROXY CLIENT
       // =========================================================================
-      const apiKey = "";
+      const SUPABASE_URL = "https://zjtxnbalnqjsipygiiqp.supabase.co";
+      const SUPABASE_KEY = "sb_publishable_eCsw8vsGzhMLbClb2jjlvA_r_v67KpS";
+      const AUTH_STORE = "deutsch_a1_sb_session_v1";
+      const PROFILE_STORE = "deutsch_a1_sb_profile_v1";
       const API_KEY_STORE = "deutsch_a1_api_key";
+      const FREE_VOCAB_LIMIT = 60;
+      const FREE_GRAMMAR_IDS = new Set([1, 2, 3, 4]);
+      const FREE_EXAM_IDS = new Set([1, 11, 16]);
+      const PRO_PRICE_TEXT = "49.000đ / tháng hoặc 199.000đ / 6 tháng";
+
+      const apiKey = "";
       let isOnline = typeof navigator !== "undefined" ? navigator.onLine !== false : true;
       let deferredInstall = null;
       let modalMode = null;
+      let cloudSyncStatus = "";
+      let cloudPushTimer = null;
+      let authUI = { tab: "login", busy: false, err: "", msg: "", email: "" };
 
       const getSavedKey = () => { try { return String(localStorage.getItem(API_KEY_STORE) || "").trim(); } catch (e) { return ""; } };
       const setSavedKey = (v) => { try { const c = String(v || "").trim(); if (c) localStorage.setItem(API_KEY_STORE, c); else localStorage.removeItem(API_KEY_STORE); } catch (e) {} };
       const activeApiKey = () => getSavedKey() || apiKey;
+      const todayUtc = () => new Date().toISOString().slice(0, 10);
+
+      let sbSession = (() => {
+        try {
+          const r = JSON.parse(localStorage.getItem(AUTH_STORE) || "null");
+          return r && r.access_token && r.user && r.user.id ? r : null;
+        } catch (e) { return null; }
+      })();
+      let userProfile = (() => {
+        try {
+          const r = JSON.parse(localStorage.getItem(PROFILE_STORE) || "null");
+          return r && typeof r === "object" ? r : null;
+        } catch (e) { return null; }
+      })();
+
+      function saveSession(s) {
+        sbSession = s && s.access_token && s.user && s.user.id ? s : null;
+        try {
+          if (sbSession) localStorage.setItem(AUTH_STORE, JSON.stringify(sbSession));
+          else localStorage.removeItem(AUTH_STORE);
+        } catch (e) {}
+      }
+      function saveProfile(p) {
+        userProfile = p && typeof p === "object" ? p : null;
+        try {
+          if (userProfile) localStorage.setItem(PROFILE_STORE, JSON.stringify(userProfile));
+          else localStorage.removeItem(PROFILE_STORE);
+        } catch (e) {}
+      }
+
+      const isLoggedIn = () => !!(sbSession && sbSession.access_token && sbSession.user && sbSession.user.id);
+      const isProUser = () => {
+        if (!isLoggedIn() || !userProfile) return false;
+        if (userProfile.plan !== "pro") return false;
+        if (userProfile.pro_expires_at && new Date(userProfile.pro_expires_at).getTime() <= Date.now()) return false;
+        return true;
+      };
+      const canUseServerAI = () => isLoggedIn() || !!activeApiKey();
+      const isGrammarUnlocked = (id) => isProUser() || FREE_GRAMMAR_IDS.has(id);
+      const isExamUnlocked = (id) => isProUser() || FREE_EXAM_IDS.has(id);
+
+      function aiQuotaInfo() {
+        const pro = isProUser();
+        const limit = pro ? 200 : 30;
+        const used = (userProfile && userProfile.ai_reset_date === todayUtc()) ? (Number(userProfile.ai_count_today) || 0) : 0;
+        return { pro, limit, used, left: Math.max(0, limit - used) };
+      }
+
+      function mapAuthErr(msg) {
+        const m = String(msg || "").toLowerCase();
+        if (m.includes("invalid login credentials")) return "Sai email hoặc mật khẩu. Hãy kiểm tra lại.";
+        if (m.includes("already registered") || m.includes("user already exists")) return "Email này đã đăng ký. Hãy chuyển sang tab Đăng nhập.";
+        if (m.includes("at least 6")) return "Mật khẩu phải có ít nhất 6 ký tự.";
+        if (m.includes("invalid email") || m.includes("unable to validate email")) return "Địa chỉ email không hợp lệ.";
+        if (m.includes("email not confirmed")) return "Tài khoản chưa xác nhận email. Hãy kiểm tra hộp thư hoặc tắt Confirm email trên Supabase.";
+        if (m.includes("rate limit") || m.includes("too many")) return "Thao tác quá nhanh, vui lòng chờ 1 phút rồi thử lại.";
+        return String(msg || "Không thể kết nối máy chủ tài khoản.");
+      }
+
+      function normalizeSession(d) {
+        if (!d || !d.access_token || !d.user) return null;
+        const nowSec = Math.floor(Date.now() / 1000);
+        return {
+          access_token: d.access_token,
+          refresh_token: d.refresh_token || (sbSession && sbSession.refresh_token) || "",
+          expires_at: d.expires_at ? Number(d.expires_at) : (nowSec + (Number(d.expires_in) || 3600)),
+          user: { id: d.user.id, email: d.user.email || "" }
+        };
+      }
+
+      let refreshPromise = null;
+      async function sbRefreshSession() {
+        if (!sbSession || !sbSession.refresh_token || !isOnline) return null;
+        if (refreshPromise) return refreshPromise;
+        refreshPromise = (async () => {
+          try {
+            const res = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+              method: "POST",
+              headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+              body: JSON.stringify({ refresh_token: sbSession.refresh_token })
+            });
+            if (!res.ok) {
+              if (res.status === 400 || res.status === 401) { saveSession(null); saveProfile(null); }
+              return null;
+            }
+            const d = await res.json();
+            const ns = normalizeSession(d);
+            if (ns) saveSession(ns);
+            return ns;
+          } catch (e) { return null; } finally { refreshPromise = null; }
+        })();
+        return refreshPromise;
+      }
+
+      async function ensureAccessToken(forceRefresh = false) {
+        if (!isLoggedIn()) return "";
+        const expMs = sbSession.expires_at > 1e12 ? sbSession.expires_at : sbSession.expires_at * 1000;
+        if (forceRefresh || Date.now() >= expMs - 60000) {
+          const refreshed = await sbRefreshSession();
+          return refreshed ? refreshed.access_token : (forceRefresh ? "" : sbSession.access_token);
+        }
+        return sbSession.access_token;
+      }
+
+      async function sbSignIn(email, password) {
+        const res = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+          method: "POST",
+          headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: String(email || "").trim(), password: String(password || "") })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(mapAuthErr(d.error_description || d.msg || d.message || d.error));
+        const ns = normalizeSession(d);
+        if (!ns) throw new Error("Không nhận được phiên đăng nhập.");
+        saveSession(ns);
+        await syncCloudProfile(true);
+        return ns;
+      }
+
+      async function sbSignUp(email, password) {
+        const res = await fetch(SUPABASE_URL + "/auth/v1/signup", {
+          method: "POST",
+          headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: String(email || "").trim(), password: String(password || "") })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(mapAuthErr(d.error_description || d.msg || d.message || d.error));
+        const ns = normalizeSession(d);
+        if (!ns) {
+          return { needsConfirm: true };
+        }
+        saveSession(ns);
+        await syncCloudProfile(true);
+        return { session: ns };
+      }
+
+      async function sbSignOut() {
+        const tok = sbSession && sbSession.access_token;
+        saveSession(null);
+        saveProfile(null);
+        cloudSyncStatus = "";
+        if (tok && isOnline) {
+          try {
+            fetch(SUPABASE_URL + "/auth/v1/logout", {
+              method: "POST",
+              headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + tok }
+            }).catch(() => {});
+          } catch (e) {}
+        }
+        syncHeader();
+      }
+
+      async function pushCloudState(silent = true) {
+        if (!isLoggedIn() || !isOnline) return false;
+        try {
+          const tok = await ensureAccessToken(false);
+          if (!tok) return false;
+          const res = await fetch(SUPABASE_URL + "/rest/v1/profiles?id=eq." + encodeURIComponent(sbSession.user.id), {
+            method: "PATCH",
+            headers: {
+              "apikey": SUPABASE_KEY,
+              "Authorization": "Bearer " + tok,
+              "Content-Type": "application/json",
+              "Prefer": "return=minimal"
+            },
+            body: JSON.stringify({ app_state: state, updated_at: new Date().toISOString() })
+          });
+          if (res.status === 401) {
+            const tok2 = await ensureAccessToken(true);
+            if (!tok2) return false;
+            const r2 = await fetch(SUPABASE_URL + "/rest/v1/profiles?id=eq." + encodeURIComponent(sbSession.user.id), {
+              method: "PATCH",
+              headers: {
+                "apikey": SUPABASE_KEY,
+                "Authorization": "Bearer " + tok2,
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal"
+              },
+              body: JSON.stringify({ app_state: state, updated_at: new Date().toISOString() })
+            });
+            if (!r2.ok) return false;
+          } else if (!res.ok) {
+            return false;
+          }
+          cloudSyncStatus = "Đã lưu đám mây lúc " + new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+          return true;
+        } catch (e) {
+          if (!silent) showToast("Chưa đồng bộ được lên đám mây.");
+          return false;
+        }
+      }
+
+      function scheduleCloudPush() {
+        if (!isLoggedIn() || !isOnline) return;
+        if (cloudPushTimer) clearTimeout(cloudPushTimer);
+        cloudPushTimer = setTimeout(() => { pushCloudState(true); }, 2500);
+      }
+
+      async function syncCloudProfile(pullState = false) {
+        if (!isLoggedIn() || !isOnline) return null;
+        try {
+          let tok = await ensureAccessToken(false);
+          if (!tok) return null;
+          const url = SUPABASE_URL + "/rest/v1/profiles?id=eq." + encodeURIComponent(sbSession.user.id) +
+            "&select=id,email,plan,pro_expires_at,ai_count_today,ai_reset_date,app_state,updated_at";
+          let res = await fetch(url, { headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + tok } });
+          if (res.status === 401) {
+            tok = await ensureAccessToken(true);
+            if (!tok) return null;
+            res = await fetch(url, { headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + tok } });
+          }
+          if (!res.ok) return null;
+          const rows = await res.json();
+          const row = Array.isArray(rows) ? rows[0] : rows;
+          if (!row) return null;
+
+          saveProfile({
+            email: row.email || sbSession.user.email,
+            plan: row.plan === "pro" ? "pro" : "free",
+            pro_expires_at: row.pro_expires_at || null,
+            ai_count_today: Number(row.ai_count_today) || 0,
+            ai_reset_date: row.ai_reset_date || "",
+            updated_at: row.updated_at || null
+          });
+
+          if (pullState) {
+            const cloudState = row.app_state;
+            if (cloudState && typeof cloudState === "object" && Array.isArray(cloudState.vocab) && cloudState.vocab.length > 0) {
+              state = sanitizeState(cloudState);
+              try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+              cloudSyncStatus = "Đã tải tiến trình từ đám mây";
+            } else {
+              await pushCloudState(true);
+            }
+          }
+          syncHeader();
+          return userProfile;
+        } catch (e) { return null; }
+      }
 
       function updateNetUI() {
         try {
@@ -431,8 +701,18 @@
         } catch (e) {}
       }
       try {
-        window.addEventListener("online", () => { updateNetUI(); showToast("Đã kết nối lại Internet."); if (modalMode === "settings") openSettingsModal(); });
-        window.addEventListener("offline", () => { updateNetUI(); showToast("Đã chuyển sang chế độ Ngoại tuyến."); if (modalMode === "settings") openSettingsModal(); });
+        window.addEventListener("online", () => {
+          updateNetUI();
+          showToast("Đã kết nối lại Internet.");
+          if (isLoggedIn()) { pushCloudState(true).then(() => syncCloudProfile(false)); }
+          if (modalMode === "settings") openSettingsModal();
+          else if (modalMode === "auth") openAuthModal();
+        });
+        window.addEventListener("offline", () => {
+          updateNetUI();
+          showToast("Đã chuyển sang chế độ Ngoại tuyến.");
+          if (modalMode === "settings") openSettingsModal();
+        });
         window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; if (modalMode === "settings") openSettingsModal(); });
         if ("serviceWorker" in navigator && window.location && (window.location.protocol === "https:" || window.location.hostname === "localhost")) {
           window.addEventListener("load", () => { try { navigator.serviceWorker.register("./sw.js").catch(() => {}); } catch (e) {} });
@@ -440,40 +720,136 @@
       } catch (e) {}
 
       async function fetchGemini(model, payload, retries = 1) {
-        const tryCall = async (mdl, maxTry) => {
-          const url = "https://generativelanguage.googleapis.com/v1beta/models/" + mdl + ":generateContent?key=" + encodeURIComponent(activeApiKey());
+        const useProxy = isLoggedIn();
+        const personalKey = activeApiKey();
+        if (!useProxy && !personalKey) {
+          const e = new Error("Vui lòng đăng nhập tài khoản để dùng AI miễn phí.");
+          e.code = "NEED_LOGIN";
+          throw e;
+        }
+
+        const callOnce = async (mdl, forceRefresh = false) => {
+          if (useProxy) {
+            const tok = await ensureAccessToken(forceRefresh);
+            if (!tok) {
+              const e = new Error("Phiên đăng nhập hết hạn, hãy đăng nhập lại.");
+              e.code = "NEED_LOGIN";
+              throw e;
+            }
+            const res = await fetch(SUPABASE_URL + "/functions/v1/gemini-proxy", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "apikey": SUPABASE_KEY,
+                "Authorization": "Bearer " + tok
+              },
+              body: JSON.stringify({ model: mdl, payload })
+            });
+            const text = await res.text();
+            let json = null;
+            try { json = JSON.parse(text); } catch (e) {}
+            if (res.ok && json) {
+              if (userProfile) {
+                const today = todayUtc();
+                if (userProfile.ai_reset_date !== today) {
+                  userProfile.ai_reset_date = today;
+                  userProfile.ai_count_today = 1;
+                } else {
+                  userProfile.ai_count_today = (Number(userProfile.ai_count_today) || 0) + 1;
+                }
+                saveProfile(userProfile);
+                syncHeader();
+              }
+              return json;
+            }
+            if (res.status === 401 && !forceRefresh) return callOnce(mdl, true);
+            const msg = (json && (json.error && (json.error.message || json.error))) || ("HTTP " + res.status);
+            const err = new Error(String(msg));
+            err.code = res.status;
+            if (res.status === 429) err.isQuota = true;
+            if (res.status === 401) err.code = "NEED_LOGIN";
+            throw err;
+          } else {
+            const url = "https://generativelanguage.googleapis.com/v1beta/models/" + mdl + ":generateContent?key=" + encodeURIComponent(personalKey);
+            const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            if (res.ok) return await res.json();
+            const err = new Error("HTTP " + res.status);
+            err.code = res.status;
+            throw err;
+          }
+        };
+
+        const tryModel = async (mdl, maxTry) => {
           let delay = 700;
           for (let i = 0; i <= maxTry; i++) {
             try {
-              const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-              if (res.ok) return await res.json();
-              if (res.status === 404) { const e404 = new Error("HTTP 404"); e404.code = 404; throw e404; }
-              if ((res.status === 429 || res.status >= 500) && i < maxTry) { await new Promise((r) => setTimeout(r, delay)); delay *= 2; continue; }
-              throw new Error("HTTP " + res.status);
+              return await callOnce(mdl, false);
             } catch (err) {
-              if (err && err.code === 404) throw err;
+              if (err && (err.code === 404 || err.code === 400 || err.code === "NEED_LOGIN" || err.isQuota)) throw err;
               if (i < maxTry) { await new Promise((r) => setTimeout(r, delay)); delay *= 2; continue; }
               throw err;
             }
           }
         };
+
         try {
-          return await tryCall(model, retries);
+          return await tryModel(model, retries);
         } catch (err) {
           if (err && err.code === 404 && model === "gemini-3-flash-preview") {
-            return await tryCall("gemini-2.5-flash", retries);
+            return await tryModel("gemini-2.5-flash", retries);
           }
           throw err;
         }
       }
 
       // =========================================================================
-      // 3. FAST 3-TIER GERMAN AUDIO ENGINE (RAM + IndexedDB + Gemini TTS + Fallback)
+      // 3. SUB-1S SMART HYBRID GERMAN AUDIO ENGINE (Cách A: RAM Blob + IDB + 550ms Race)
       // =========================================================================
+      const AUDIO_CFG_STORE = "deutsch_a1_audio_cfg";
+      const FAST_RACE_MS = 550;
+      let audioCfg = (() => {
+        try {
+          const r = JSON.parse(localStorage.getItem(AUDIO_CFG_STORE) || "null");
+          if (r && typeof r === "object") {
+            return {
+              mode: r.mode === "ai_only" ? "ai_only" : "smart",
+              prefetch: r.prefetch !== false
+            };
+          }
+        } catch (e) {}
+        return { mode: "smart", prefetch: true };
+      })();
+      const saveAudioCfg = () => { try { localStorage.setItem(AUDIO_CFG_STORE, JSON.stringify(audioCfg)); } catch (e) {} };
+
       const audioRam = new Map();
       const audioFlight = new Map();
-      let audioDb = null, curAudio = null, curBtn = null, pfBusy = false;
+      let audioDb = null, curAudio = null, curBtn = null, speakSeq = 0;
+      let pfWorkers = 0;
+      const PF_MAX_WORKERS = 3;
       const pfQ = [];
+      let cachedDeVoice = null;
+
+      function pickDeVoice() {
+        try {
+          if (!window.speechSynthesis) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (!voices.length) return cachedDeVoice;
+          const de = voices.filter((v) => String(v.lang || "").toLowerCase().startsWith("de"));
+          if (!de.length) return null;
+          cachedDeVoice =
+            de.find((v) => /google/i.test(v.name) && /de-de/i.test(v.lang)) ||
+            de.find((v) => /de-de/i.test(v.lang) && v.localService) ||
+            de.find((v) => /de-de/i.test(v.lang)) ||
+            de[0];
+          return cachedDeVoice;
+        } catch (e) { return null; }
+      }
+      try {
+        if (window.speechSynthesis) {
+          pickDeVoice();
+          window.speechSynthesis.onvoiceschanged = pickDeVoice;
+        }
+      } catch (e) {}
 
       const openAudioDb = () => new Promise((res) => {
         try {
@@ -485,10 +861,25 @@
           req.onerror = () => res(null);
         } catch (e) { res(null); }
       });
-      const idbGet = (k) => openAudioDb().then((db) => !db ? null : new Promise((res) => { try { const r = db.transaction("clips", "readonly").objectStore("clips").get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } }));
-      const idbPut = (k, v) => openAudioDb().then((db) => !db ? null : new Promise((res) => { try { const tx = db.transaction("clips", "readwrite"); tx.objectStore("clips").put(v, k); tx.oncomplete = tx.onerror = () => res(); } catch (e) { res(); } }));
+      // Pre-open IndexedDB on boot so first tap has 0ms DB open delay
+      openAudioDb();
 
-      function pcmToWavUrl(b64, rate) {
+      const idbGet = (k) => openAudioDb().then((db) => !db ? null : new Promise((res) => {
+        try { const r = db.transaction("clips", "readonly").objectStore("clips").get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }
+        catch (e) { res(null); }
+      }));
+      const idbPut = (k, v) => openAudioDb().then((db) => !db ? null : new Promise((res) => {
+        try { const tx = db.transaction("clips", "readwrite"); tx.objectStore("clips").put(v, k); tx.oncomplete = tx.onerror = () => res(); }
+        catch (e) { res(); }
+      }));
+
+      function toPlayableUrl(val) {
+        if (!val) return null;
+        if (typeof val === "string") return val;
+        try { return URL.createObjectURL(val); } catch (e) { return null; }
+      }
+
+      function pcmToWavBlob(b64, rate) {
         const bin = atob(b64), len = bin.length, pcm = new Uint8Array(len);
         for (let i = 0; i < len; i++) pcm[i] = bin.charCodeAt(i);
         const buf = new ArrayBuffer(44 + len), v = new DataView(buf);
@@ -498,30 +889,40 @@
         v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
         ws(36, "data"); v.setUint32(40, len, true);
         new Uint8Array(buf, 44).set(pcm);
-        const u8 = new Uint8Array(buf); let out = "";
-        for (let i = 0; i < u8.length; i += 0x8000) out += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-        return "data:audio/wav;base64," + btoa(out);
+        return new Blob([buf], { type: "audio/wav" });
       }
 
-      async function getTtsUrl(text) {
-        const c = String(text || "").trim(); if (!c) return null;
-        const k = c.toLowerCase();
+      async function getCachedUrl(k) {
         if (audioRam.has(k)) return audioRam.get(k);
+        const cached = await idbGet(k);
+        if (cached) {
+          const url = toPlayableUrl(cached);
+          if (url) { audioRam.set(k, url); return url; }
+        }
+        return null;
+      }
+
+      function fetchTtsToCache(text) {
+        const c = String(text || "").trim(); if (!c) return Promise.resolve(null);
+        const k = c.toLowerCase();
+        if (audioRam.has(k)) return Promise.resolve(audioRam.get(k));
         if (audioFlight.has(k)) return audioFlight.get(k);
         const job = (async () => {
           try {
-            const cached = await idbGet(k);
-            if (cached) { audioRam.set(k, cached); return cached; }
-            if (!isOnline) return null;
+            const hit = await getCachedUrl(k);
+            if (hit) return hit;
+            if (!isOnline || !canUseServerAI()) return null;
             const d = await fetchGemini("gemini-2.5-flash-preview-tts", {
-              contents: [{ parts: [{ text: "Lies klar und natürlich auf Deutsch vor: " + c }] }],
+              contents: [{ parts: [{ text: "Lies auf Deutsch: " + c }] }],
               generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } }
-            }, 1);
+            }, 0);
             const p = d && d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts[0];
             if (!p || !p.inlineData || !p.inlineData.data) return null;
             const m = String(p.inlineData.mimeType || "").match(/rate=(\d+)/);
-            const url = pcmToWavUrl(p.inlineData.data, m ? parseInt(m[1], 10) : 24000);
-            audioRam.set(k, url); idbPut(k, url);
+            const blob = pcmToWavBlob(p.inlineData.data, m ? parseInt(m[1], 10) : 24000);
+            const url = toPlayableUrl(blob);
+            if (url) audioRam.set(k, url);
+            idbPut(k, blob);
             return url;
           } catch (e) { return null; } finally { audioFlight.delete(k); }
         })();
@@ -529,30 +930,62 @@
         return job;
       }
 
-      function enqueuePrefetch(arr) {
+      function pumpPrefetch() {
+        if (!isOnline || !audioCfg.prefetch || !(isProUser() || !!activeApiKey())) return;
+        while (pfWorkers < PF_MAX_WORKERS && pfQ.length) {
+          const next = pfQ.shift();
+          const k = next.toLowerCase();
+          if (audioRam.has(k) || audioFlight.has(k)) continue;
+          pfWorkers++;
+          fetchTtsToCache(next).finally(() => {
+            pfWorkers--;
+            if (pfQ.length && isOnline && audioCfg.prefetch) setTimeout(pumpPrefetch, 120);
+          });
+        }
+      }
+
+      function enqueuePrefetch(arr, priority = false) {
         try {
-          if (!isOnline || !Array.isArray(arr)) return;
-          arr.forEach((t) => { const c = String(t || "").trim(); if (c && !audioRam.has(c.toLowerCase()) && !pfQ.includes(c)) pfQ.push(c); });
-          if (pfBusy) return;
-          pfBusy = true;
-          (async () => {
-            try { let n = 0; while (pfQ.length && n < 3) { await getTtsUrl(pfQ.shift()); n++; } } catch (e) {}
-            pfBusy = false;
-            if (pfQ.length && isOnline) setTimeout(() => enqueuePrefetch([]), 1500);
-          })();
+          if (!isOnline || !audioCfg.prefetch || !(isProUser() || !!activeApiKey()) || !Array.isArray(arr)) return;
+          const clean = [];
+          arr.forEach((t) => {
+            const c = String(t || "").trim();
+            if (!c) return;
+            const k = c.toLowerCase();
+            if (audioRam.has(k) || audioFlight.has(k)) return;
+            if (!clean.some((x) => x.toLowerCase() === k)) clean.push(c);
+          });
+          if (!clean.length) return;
+          if (priority) {
+            for (let i = clean.length - 1; i >= 0; i--) {
+              const k = clean[i].toLowerCase();
+              const ex = pfQ.findIndex((x) => x.toLowerCase() === k);
+              if (ex >= 0) pfQ.splice(ex, 1);
+              pfQ.unshift(clean[i]);
+            }
+          } else {
+            clean.forEach((c) => {
+              const k = c.toLowerCase();
+              if (!pfQ.some((x) => x.toLowerCase() === k)) pfQ.push(c);
+            });
+          }
+          if (pfQ.length > 16) pfQ.length = 16;
+          pumpPrefetch();
         } catch (e) {}
       }
 
       function stopAudio() {
         try {
+          speakSeq++;
           if (curAudio) { curAudio.pause(); curAudio.currentTime = 0; curAudio = null; }
           if (curBtn) { curBtn.classList.remove("speaking"); curBtn = null; }
           if (window.speechSynthesis) try { window.speechSynthesis.cancel(); } catch (e) {}
         } catch (e) {}
       }
 
-      const playUrl = (url, rate) => new Promise((res, rej) => {
+      const playUrl = (url, rate, seq) => new Promise((res, rej) => {
         try {
+          if (typeof seq === "number" && seq !== speakSeq) return res(false);
           const a = new Audio(url); a.playbackRate = rate || 1; curAudio = a;
           a.onended = () => { if (curAudio === a) curAudio = null; res(true); };
           a.onerror = () => { if (curAudio === a) curAudio = null; rej(); };
@@ -560,22 +993,108 @@
         } catch (e) { rej(e); }
       });
 
-      async function speakDe(text, rate, btn) {
+      function speakNativeDe(text, rate, seq) {
+        return new Promise((res) => {
+          try {
+            if (!window.speechSynthesis || (typeof seq === "number" && seq !== speakSeq)) return res(false);
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = "de-DE";
+            const v = cachedDeVoice || pickDeVoice();
+            if (v) u.voice = v;
+            u.rate = rate || 1;
+            let done = false;
+            const finish = (ok) => { if (!done) { done = true; clearTimeout(guard); res(ok); } };
+            const guard = setTimeout(() => finish(true), Math.max(4000, text.length * 160));
+            u.onend = () => finish(true);
+            u.onerror = () => finish(false);
+            window.speechSynthesis.speak(u);
+          } catch (e) { res(false); }
+        });
+      }
+
+      async function speakDe(text, rate, btn, reportMs = false) {
         const c = String(text || "").trim(); if (!c) return false;
+        const t0 = performance.now ? performance.now() : Date.now();
         stopAudio();
+        const mySeq = speakSeq;
         if (btn) { curBtn = btn; btn.classList.add("speaking"); }
+        const clearBtn = () => { if (curBtn === btn && btn) { btn.classList.remove("speaking"); curBtn = null; } };
+        const logSpeed = (srcLabel) => {
+          if (!reportMs) return;
+          const ms = Math.max(10, Math.round((performance.now ? performance.now() : Date.now()) - t0));
+          showToast("Phát trong " + (ms / 1000).toFixed(2) + "s (" + srcLabel + ")");
+        };
+
         try {
-          const url = await getTtsUrl(c);
-          if (url) { await playUrl(url, rate || 1); if (curBtn === btn && btn) btn.classList.remove("speaking"); return true; }
-          if (window.speechSynthesis) {
-            await new Promise((res) => { try { const u = new SpeechSynthesisUtterance(c); u.lang = "de-DE"; u.rate = rate || 1; u.onend = u.onerror = res; window.speechSynthesis.speak(u); } catch (e) { res(); } });
-            if (curBtn === btn && btn) btn.classList.remove("speaking");
+          const k = c.toLowerCase();
+          // 1. RAM / IndexedDB instant hit (~0.02 - 0.05s)
+          const cachedUrl = await getCachedUrl(k);
+          if (mySeq !== speakSeq) return false;
+          if (cachedUrl) {
+            logSpeed("Giọng AI đệm");
+            await playUrl(cachedUrl, rate || 1, mySeq);
+            if (mySeq === speakSeq) clearBtn();
             return true;
           }
-          showToast(isOnline ? "Kiểm tra API Key trong Cài đặt (⚙️) để phát âm AI." : "Ngoại tuyến: chưa lưu đệm âm thanh câu này.");
+
+          // 2. Offline or no API Key -> instant native de-DE (<0.05s)
+          if (!isOnline || !canUseServerAI()) {
+            if (window.speechSynthesis) {
+              logSpeed("Giọng máy de-DE");
+              await speakNativeDe(c, rate || 1, mySeq);
+              if (mySeq === speakSeq) clearBtn();
+              return true;
+            }
+            clearBtn();
+            showToast(isOnline ? "Đăng nhập tài khoản để dùng giọng đọc AI." : "Ngoại tuyến: thiết bị chưa có giọng đọc tiếng Đức.");
+            return false;
+          }
+
+          // 3. Online + API key -> Kick off Gemini TTS (caches in background even if race times out)
+          const ttsJob = fetchTtsToCache(c);
+          let aiUrl = null;
+          if (audioCfg.mode === "smart" && window.speechSynthesis) {
+            const raceRes = await Promise.race([
+              ttsJob.then((u) => ({ t: "ai", u })),
+              new Promise((r) => setTimeout(() => r({ t: "timeout" }), FAST_RACE_MS))
+            ]);
+            if (mySeq !== speakSeq) return false;
+            if (raceRes.t === "ai" && raceRes.u) aiUrl = raceRes.u;
+          } else {
+            aiUrl = await ttsJob;
+            if (mySeq !== speakSeq) return false;
+          }
+
+          if (aiUrl) {
+            logSpeed("Giọng Gemini AI");
+            await playUrl(aiUrl, rate || 1, mySeq);
+            if (mySeq === speakSeq) clearBtn();
+            return true;
+          }
+
+          // 4. Smart fallback at ~0.55s -> guaranteed < 1s; Gemini finishes caching quietly for next tap
+          if (window.speechSynthesis) {
+            logSpeed("Đọc nhanh <1s • đang lưu AI");
+            await speakNativeDe(c, rate || 1, mySeq);
+            if (mySeq === speakSeq) clearBtn();
+            return true;
+          }
+
+          // No speechSynthesis on browser -> wait for Gemini TTS to finish
+          const lateUrl = await ttsJob;
+          if (mySeq !== speakSeq) return false;
+          if (lateUrl) {
+            logSpeed("Giọng Gemini AI");
+            await playUrl(lateUrl, rate || 1, mySeq);
+            if (mySeq === speakSeq) clearBtn();
+            return true;
+          }
+          clearBtn();
+          showToast("Không phát được giọng AI lúc này (đăng nhập hoặc kiểm tra mạng).");
           return false;
         } catch (e) {
-          if (curBtn === btn && btn) btn.classList.remove("speaking");
+          if (mySeq === speakSeq) clearBtn();
           showToast("Không phát được âm thanh lúc này.");
           return false;
         }
@@ -822,7 +1341,7 @@
         };
       }
       let state = (() => { try { const r = localStorage.getItem(STORE_KEY); return r ? sanitizeState(JSON.parse(r)) : defaultState(); } catch (e) { return defaultState(); } })();
-      const saveState = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} };
+      const saveState = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); scheduleCloudPush(); } catch (e) {} };
       let activeTab = "vocab";
 
       // SRS Mode 2A
@@ -887,6 +1406,20 @@
           if (bn && bt) {
             if (n > 0 && activeTab !== "practice") { bt.innerHTML = "Có <b>" + n + " từ</b> đã đến hạn ôn tập SRS"; bn.classList.remove("hidden"); }
             else bn.classList.add("hidden");
+          }
+          const ab = document.getElementById("hdr-auth-btn");
+          if (ab) {
+            if (!isLoggedIn()) {
+              ab.className = "auth-pill";
+              ab.innerHTML = IC.user + "<span>Đăng nhập</span>";
+            } else if (isProUser()) {
+              ab.className = "auth-pill pro";
+              ab.innerHTML = IC.star + "<span>PRO</span>";
+            } else {
+              const q = aiQuotaInfo();
+              ab.className = "auth-pill free";
+              ab.innerHTML = IC.user + "<span>Free • " + q.left + " AI</span>";
+            }
           }
         } catch (e) {}
       }
@@ -1010,8 +1543,8 @@
           openBulkModal();
           return;
         }
-        if (!activeApiKey()) {
-          bulkUI.err = "Chưa gắn Gemini API Key. Bấm biểu tượng ⚙️ Cài đặt để dán Key miễn phí, hoặc dùng nút 'Tách nhanh (Offline)'.";
+        if (!canUseServerAI()) {
+          bulkUI.err = "Hãy đăng nhập tài khoản (miễn phí 30 lượt AI/ngày) để dùng Tạo thẻ AI, hoặc bấm 'Tách nhanh (Offline)'.";
           openBulkModal();
           return;
         }
@@ -1088,7 +1621,7 @@
             bulkUI.items = markBulkItems(collected);
             bulkUI.err = "Đã xử lý được " + collected.length + " từ, các dòng còn lại gặp lỗi mạng/API (" + (err.message || "lỗi") + ").";
           } else {
-            bulkUI.err = "Không gọi được AI (" + (err.message || "kiểm tra API Key trong ⚙️") + "). Bạn vẫn có thể bấm 'Tách nhanh (Offline)'.";
+            bulkUI.err = (err && err.isQuota) ? err.message : ("Không gọi được AI (" + (err.message || "lỗi kết nối") + "). Bạn vẫn có thể bấm 'Tách nhanh (Offline)'.");
           }
         }
         bulkUI.busy = false;
@@ -1099,10 +1632,23 @@
       function saveBulkItems() {
         const picked = bulkUI.items.filter((it) => it.sel && it.word);
         if (!picked.length) { showToast("Chưa chọn thẻ nào để lưu."); return; }
-        const newCards = picked.map((it) => mkWord(it));
+        let toSave = picked;
+        if (!isProUser()) {
+          const slots = Math.max(0, FREE_VOCAB_LIMIT - state.vocab.length);
+          if (slots <= 0) {
+            closeModal();
+            openProModal("Sổ từ gói Free đạt giới hạn " + FREE_VOCAB_LIMIT + " từ");
+            return;
+          }
+          if (picked.length > slots) {
+            toSave = picked.slice(0, slots);
+            showToast("Gói Free chỉ còn " + slots + " chỗ trống — đã lưu " + slots + " từ đầu.");
+          }
+        }
+        const newCards = toSave.map((it) => mkWord(it));
         state.vocab = newCards.concat(state.vocab);
         saveState();
-        enqueuePrefetch(newCards.slice(0, 4).flatMap((v) => [v.article ? (v.article + " " + v.word) : v.word, v.exampleDe]));
+        enqueuePrefetch(newCards.slice(0, 5).map((v) => v.article ? (v.article + " " + v.word) : v.word).concat(newCards.slice(0, 3).map((v) => v.exampleDe)), true);
         bulkUI.raw = ""; bulkUI.items = []; bulkUI.err = ""; bulkUI.modeUsed = "";
         closeModal();
         render();
@@ -1116,7 +1662,7 @@
         if (BUILTIN_DICT[k]) {
           vUI.res = Object.assign({}, BUILTIN_DICT[k]);
           render();
-          enqueuePrefetch([vUI.res.article ? (vUI.res.article + " " + vUI.res.word) : vUI.res.word, vUI.res.exampleDe]);
+          enqueuePrefetch([vUI.res.article ? (vUI.res.article + " " + vUI.res.word) : vUI.res.word, vUI.res.exampleDe], true);
           return;
         }
         if (!isOnline) { vUI.err = "Đang ngoại tuyến: chỉ tra được 40 từ A1 có sẵn."; render(); return; }
@@ -1128,8 +1674,12 @@
           }, 1);
           const p = JSON.parse(d.candidates[0].content.parts[0].text);
           vUI.res = { word: String(p.word || c).trim(), article: ["der", "die", "das"].includes(String(p.article || "").toLowerCase()) ? String(p.article).toLowerCase() : "", pos: String(p.pos || "Từ vựng"), ipa: String(p.ipa || ""), meaning: String(p.meaning || ""), exampleDe: String(p.exampleDe || ""), exampleVi: String(p.exampleVi || "") };
-          enqueuePrefetch([vUI.res.article ? (vUI.res.article + " " + vUI.res.word) : vUI.res.word, vUI.res.exampleDe]);
-        } catch (e) { vUI.err = "Không tra được bằng AI. Hãy kiểm tra Gemini API Key trong Cài đặt (⚙️)."; }
+          enqueuePrefetch([vUI.res.article ? (vUI.res.article + " " + vUI.res.word) : vUI.res.word, vUI.res.exampleDe], true);
+        } catch (e) {
+          if (e && e.code === "NEED_LOGIN") { vUI.err = "Đăng nhập tài khoản để tra từ bằng AI (tặng miễn phí 30 lượt/ngày)."; openAuthModal("Đăng nhập để dùng tra từ điển AI miễn phí."); }
+          else if (e && e.isQuota) { vUI.err = e.message; openProModal(e.message); }
+          else { vUI.err = "Không tra được bằng AI (" + (e && e.message ? e.message : "lỗi mạng") + ")."; }
+        }
         vUI.loading = false; render();
       }
 
@@ -1145,7 +1695,7 @@
         });
         let chunks = 1, vis = list;
         if (vUI.chunk && list.length) { chunks = Math.ceil(list.length / 4); if (vUI.cIdx >= chunks) vUI.cIdx = 0; vis = list.slice(vUI.cIdx * 4, vUI.cIdx * 4 + 4); }
-        enqueuePrefetch(vis.slice(0, 2).flatMap((v) => [v.article ? (v.article + " " + v.word) : v.word, v.exampleDe]));
+        enqueuePrefetch(vis.slice(0, 5).map((v) => v.article ? (v.article + " " + v.word) : v.word).concat(vis.slice(0, 3).map((v) => v.exampleDe)), false);
 
         const dHtml = vUI.loading ? '<div class="card row"><span class="spinner dark"></span><span class="text-sm text-muted">Đang tra từ điển AI...</span></div>'
           : (vUI.err ? '<div class="card text-sm" style="background:var(--red-bg);color:#B91C1C;border-color:#FCA5A5">' + esc(vUI.err) + '</div>'
@@ -1172,6 +1722,7 @@
           '</div>' +
           (vUI.decks ? '<div class="card stack-xs"><div class="row-between"><span class="text-sm font-extrabold">5 Bộ từ A1 nạp nhanh</span><button type="button" class="btn btn-soft btn-xs" data-action="tog-decks">Ẩn</button></div>' +
             DECKS.map((d) => '<div class="row-between" style="padding:7px 9px;border:1px solid var(--border);border-radius:10px"><div class="text-sm font-bold">' + esc(d.name) + '</div><button type="button" class="btn btn-teal btn-xs" data-action="imp-deck" data-id="' + d.id + '">Nạp bộ</button></div>').join("") + '</div>' : '') +
+          (!isProUser() ? '<div class="card row-between" style="padding:8px 11px;background:#F8FAFC"><div class="text-xs text-muted">Sổ từ Free: <b>' + state.vocab.length + '/' + FREE_VOCAB_LIMIT + '</b>' + (isLoggedIn() ? (' • Còn <b>' + aiQuotaInfo().left + '/' + aiQuotaInfo().limit + '</b> lượt AI hôm nay') : ' • Đăng nhập nhận <b>30 lượt AI/ngày</b>') + '</div><button type="button" class="btn ' + (isLoggedIn() ? 'btn-indigo' : 'btn-teal') + ' btn-xs" data-action="' + (isLoggedIn() ? 'open-pro' : 'open-auth') + '">' + (isLoggedIn() ? 'Lên Pro' : 'Đăng nhập') + '</button></div>' : '') +
           '<div class="stack-xs"><div class="chip-scroll">' +
             [["all","Tất cả (" + state.vocab.length + ")"],["due","Đến hạn (" + dueWords().length + ")"],["new","Ngày 1"],["learning","Đang ôn"],["mastered","Thành thạo"]].map((x) => '<button type="button" class="chip ' + (vUI.f === x[0] ? 'active' : '') + '" data-action="v-fil" data-f="' + x[0] + '">' + x[1] + '</button>').join("") +
           '</div><input id="v-srch" class="input" value="' + esc(vUI.srch) + '" placeholder="Lọc nhanh trong sổ từ..." /></div>' +
@@ -1208,7 +1759,8 @@
           const pool = DICT_ROWS.map((r) => r[0]).filter((x) => x.toLowerCase() !== w.word.toLowerCase());
           const d = []; while (d.length < 3 && pool.length) d.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
           pr.opts = [w.word].concat(d).sort(() => Math.random() - 0.5);
-          enqueuePrefetch([w.article ? (w.article + " " + w.word) : w.word, w.exampleDe]);
+          const upcoming = pr.q.slice(pr.idx, pr.idx + 4).map((id) => state.vocab.find((v) => v.id === id)).filter(Boolean);
+          enqueuePrefetch(upcoming.map((u) => u.article ? (u.article + " " + u.word) : u.word).concat(upcoming.slice(0, 2).map((u) => u.exampleDe)), true);
         }
       }
       async function runLoop() {
@@ -1333,13 +1885,18 @@
             generationConfig: { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { overallScore: { type: "INTEGER" }, words: { type: "ARRAY", items: { type: "OBJECT", properties: { word: { type: "STRING" }, score: { type: "INTEGER" }, issue: { type: "STRING" } }, required: ["word", "score", "issue"] } }, summary: { type: "STRING" }, tips: { type: "ARRAY", items: { type: "STRING" } } }, required: ["overallScore", "words", "summary", "tips"] } }
           }, 1);
           pn.res = JSON.parse(d.candidates[0].content.parts[0].text);
-        } catch (e) { showToast("Không chấm được AI. Kiểm tra API Key trong Cài đặt (⚙️)."); }
+        } catch (e) {
+          if (e && e.code === "NEED_LOGIN") { openAuthModal("Đăng nhập để chấm phát âm chuẩn ELSA bằng AI."); }
+          else if (e && e.isQuota) { showToast(e.message); openProModal(e.message); }
+          else { showToast("Không chấm được AI (" + (e && e.message ? e.message : "lỗi mạng") + ")."); }
+        }
         pn.busy = false; render();
       }
 
       function renderPron(el) {
         const list = allSents(), s = curSent(), pct = Math.round(((pn.idx + 1) / list.length) * 100);
-        enqueuePrefetch([s.de]);
+        const nextSents = [0, 1, 2].map((o) => list[(pn.idx + o) % list.length]).filter(Boolean).map((x) => x.de);
+        enqueuePrefetch(nextSents, true);
         const sc = pn.res ? Math.max(0, Math.min(100, Number(pn.res.overallScore) || 0)) : null;
         const r = 34, circ = 2 * Math.PI * r, off = sc !== null ? circ * (1 - sc / 100) : circ;
         const col = sc === null ? "#E2E8F0" : (sc >= 80 ? "#10B981" : (sc >= 55 ? "#F59E0B" : "#EF4444"));
@@ -1369,6 +1926,7 @@
           const g = GRAMMAR_DATA.find((x) => x[0] === gUI.id);
           if (!g) { gUI.id = null; return renderGrammar(el); }
           const done = state.doneGrammar.includes(g[0]);
+          enqueuePrefetch(g[6].map((ex) => ex[0]), true);
           el.innerHTML = '<div class="stack-md">' +
             '<div class="row-between"><button type="button" class="btn btn-soft btn-sm" data-action="g-back">' + IC.back + '<span>16 Chuyên đề</span></button><button type="button" class="btn btn-sm ' + (done ? 'btn-teal' : 'btn-outline') + '" data-action="g-done" data-id="' + g[0] + '">' + IC.chk + '<span>' + (done ? 'Đã thuộc' : 'Đánh dấu đã thuộc') + '</span></button></div>' +
             '<div class="card stack-sm"><div class="font-extrabold text-lg">' + esc(g[2]) + '</div><div class="text-sm text-muted">' + esc(g[3]) + '</div>' +
@@ -1391,7 +1949,8 @@
           GRAMMAR_STAGES.map((st) => '<div class="stack-xs"><div class="row-between" style="padding:2px"><span class="text-sm font-extrabold">' + esc(st[1]) + '</span><span class="pill pill-neutral">' + esc(st[2]) + '</span></div>' +
             GRAMMAR_DATA.filter((g) => g[1] === st[0]).map((g) => {
               const d = state.doneGrammar.includes(g[0]);
-              return '<div class="card row-between" style="padding:10px 12px;' + (d ? 'border-color:#99E8DC;background:#FAFFFE' : '') + '"><button type="button" class="row flex-1" style="text-align:left" data-action="g-open" data-id="' + g[0] + '"><span class="check-dot ' + (d ? 'done' : '') + '">' + IC.chk + '</span><div class="flex-1"><div class="text-sm font-bold">' + esc(g[2]) + '</div><div class="text-xs text-muted">Công thức • Ví dụ nghe • 2 câu tập</div></div></button><button type="button" class="btn btn-soft btn-xs" data-action="g-open" data-id="' + g[0] + '">Học</button></div>';
+              const ok = isGrammarUnlocked(g[0]);
+              return '<div class="card row-between ' + (!ok ? 'pro-lock-card' : '') + '" style="padding:10px 12px;' + (d ? 'border-color:#99E8DC;background:#FAFFFE' : '') + '"><button type="button" class="row flex-1" style="text-align:left" data-action="g-open" data-id="' + g[0] + '"><span class="check-dot ' + (d ? 'done' : '') + '">' + (ok ? IC.chk : IC.lock) + '</span><div class="flex-1"><div class="row-wrap"><span class="text-sm font-bold">' + esc(g[2]) + '</span>' + (!ok ? '<span class="pill pill-amber">PRO</span>' : '') + '</div><div class="text-xs text-muted">Công thức • Ví dụ nghe • 2 câu tập</div></div></button><button type="button" class="btn ' + (ok ? 'btn-soft' : 'btn-outline') + ' btn-xs" data-action="g-open" data-id="' + g[0] + '">' + (ok ? 'Học' : (IC.lock + '<span>Mở Pro</span>')) + '</button></div>';
             }).join("") + '</div>').join("") + '</div>';
       }
 
@@ -1404,6 +1963,8 @@
       function openExam(id) {
         stopExTmr();
         Object.assign(exUI, { id, sk: "h", sec: 3900, aH: {}, aL: {}, fV: {}, mail: "", showT: {}, showS: false, graded: false, sc: null, aiBusy: false, aiRes: "", spkUrl: null });
+        const curEx = EX_DATA.find((x) => x[0] === id);
+        if (curEx) enqueuePrefetch(curEx[3].map((q) => q[2]).concat([curEx[6][1], curEx[6][3]]), true);
         exUI.tmr = setInterval(() => {
           if (exUI.sec > 0) {
             exUI.sec--;
@@ -1441,7 +2002,11 @@
             contents: [{ parts: [{ text: 'Giám khảo ' + ex[1] + ' A1. Đề bài: "' + ex[5][2] + '". Bài viết học viên: "' + exUI.mail + '". Chấm thang 10, chỉ lỗi ngữ pháp/chính tả và gợi ý sửa ngắn gọn bằng tiếng Việt (tối đa 5 dòng).' }] }]
           }, 1);
           exUI.aiRes = d.candidates[0].content.parts[0].text;
-        } catch (e) { showToast("Không chấm được AI. Kiểm tra API Key trong Cài đặt (⚙️)."); }
+        } catch (e) {
+          if (e && e.code === "NEED_LOGIN") { openAuthModal("Đăng nhập để AI chấm sửa bài viết Email A1."); }
+          else if (e && e.isQuota) { showToast(e.message); openProModal(e.message); }
+          else { showToast("Không chấm được AI (" + (e && e.message ? e.message : "lỗi mạng") + ")."); }
+        }
         exUI.aiBusy = false; render();
       }
 
@@ -1501,8 +2066,9 @@
           '<div class="chip-scroll">' + [["ALL","Tất cả (20)"],["Goethe","Goethe (10)"],["telc","telc (5)"],["ÖSD","ÖSD (5)"]].map((f) => '<button type="button" class="chip ' + (exUI.fil === f[0] ? 'active' : '') + '" data-action="ex-fil" data-f="' + f[0] + '">' + f[1] + '</button>').join("") + '</div>' +
           '<div class="stack-xs">' + list.map((e) => {
             const best = state.examBest[e[0]];
+            const ok = isExamUnlocked(e[0]);
             const pill = e[1] === "Goethe" ? "pill-teal" : (e[1] === "telc" ? "pill-indigo" : "pill-amber");
-            return '<div class="card row-between" style="padding:11px 12px"><div class="flex-1"><div class="row-wrap"><span class="pill ' + pill + '">' + esc(e[1]) + '</span>' + (typeof best === "number" ? '<span class="pill ' + (best >= 60 ? 'pill-das' : 'pill-red') + '">Cao nhất: ' + best + '/100</span>' : '') + '</div><div class="text-sm font-bold" style="margin-top:4px">' + esc(e[2]) + '</div><div class="text-xs text-muted">65 phút • Hören, Lesen, Schreiben, Sprechen</div></div><button type="button" class="btn btn-navy btn-xs" data-action="ex-open" data-id="' + e[0] + '">Thi thử</button></div>';
+            return '<div class="card row-between ' + (!ok ? 'pro-lock-card' : '') + '" style="padding:11px 12px"><div class="flex-1"><div class="row-wrap"><span class="pill ' + pill + '">' + esc(e[1]) + '</span>' + (!ok ? '<span class="pill pill-amber">PRO</span>' : '<span class="pill pill-das">Miễn phí</span>') + (typeof best === "number" ? '<span class="pill ' + (best >= 60 ? 'pill-das' : 'pill-red') + '">Cao nhất: ' + best + '/100</span>' : '') + '</div><div class="text-sm font-bold" style="margin-top:4px">' + esc(e[2]) + '</div><div class="text-xs text-muted">65 phút • Hören, Lesen, Schreiben, Sprechen</div></div><button type="button" class="btn ' + (ok ? 'btn-navy' : 'btn-outline') + ' btn-xs" data-action="ex-open" data-id="' + e[0] + '">' + (ok ? 'Thi thử' : (IC.lock + '<span>Mở Pro</span>')) + '</button></div>';
           }).join("") + '</div></div>';
       }
 
@@ -1518,20 +2084,130 @@
         b.classList.add("open");
       }
 
+      function openAuthModal(notice = "") {
+        if (notice) { authUI.msg = notice; authUI.err = ""; }
+        if (isLoggedIn()) {
+          const q = aiQuotaInfo();
+          const pro = q.pro;
+          const pct = Math.min(100, Math.round((q.used / q.limit) * 100));
+          const expTxt = (pro && userProfile && userProfile.pro_expires_at)
+            ? ("Hết hạn: " + new Date(userProfile.pro_expires_at).toLocaleDateString("vi-VN"))
+            : (pro ? "Đang hoạt động" : "Gói cơ bản miễn phí");
+          openModal("auth", "Tài khoản & Đồng bộ đám mây",
+            '<div class="stack-md">' +
+              '<div class="card stack-xs" style="background:#F8FAFC">' +
+                '<div class="row-between"><span class="text-xs font-extrabold text-muted">TÀI KHOẢN ĐANG ĐĂNG NHẬP</span><span class="pill ' + (pro ? 'pill-amber' : 'pill-teal') + '">' + (pro ? '★ GÓI PRO' : 'GÓI FREE') + '</span></div>' +
+                '<div class="font-extrabold text-sm" style="word-break:break-all">' + esc(sbSession.user.email) + '</div>' +
+                '<div class="text-xs text-muted">' + esc(expTxt) + '</div>' +
+              '</div>' +
+              '<div class="card stack-xs">' +
+                '<div class="row-between"><span class="text-xs font-extrabold text-muted">LƯỢT DÙNG AI HÔM NAY (KHÔNG CẦN KEY)</span><span class="pill pill-indigo">' + q.used + '/' + q.limit + ' lượt</span></div>' +
+                '<div class="prog-track"><div class="prog-fill" style="width:' + pct + '%;background:' + (q.left === 0 ? 'var(--red)' : 'var(--teal)') + '"></div></div>' +
+                '<div class="text-xs text-muted">Còn lại <b>' + q.left + ' lượt AI</b> trong ngày cho Đọc giọng AI, Tra từ, Tạo thẻ hàng loạt &amp; Chấm Phát âm/Viết.</div>' +
+              '</div>' +
+              '<div class="card stack-xs">' +
+                '<div class="row-between"><span class="text-xs font-extrabold text-muted">ĐỒNG BỘ ĐÁM MÂY SUPABASE</span><span class="pill ' + (isOnline ? 'pill-teal' : 'pill-amber') + '">' + (isOnline ? 'Sẵn sàng' : 'Ngoại tuyến') + '</span></div>' +
+                '<div class="text-xs text-muted">' + esc(cloudSyncStatus || "Sổ từ, SRS, Ngữ pháp & điểm 20 Đề thi tự động lưu theo tài khoản của bạn.") + '</div>' +
+                '<div class="grid-2">' +
+                  '<button type="button" class="btn btn-navy btn-sm" data-action="sb-sync">' + IC.sync + '<span>Đồng bộ ngay</span></button>' +
+                  '<button type="button" class="btn btn-outline btn-sm" data-action="sb-check-pro">Kiểm tra gói Pro</button>' +
+                '</div>' +
+              '</div>' +
+              (!pro ? '<button type="button" class="btn btn-teal btn-block" data-action="open-pro">' + IC.star + '<span>Nâng cấp lên DeutschA1 Pro</span></button>' : '') +
+              '<button type="button" class="btn btn-danger btn-sm btn-block" data-action="sb-logout">Đăng xuất tài khoản</button>' +
+            '</div>'
+          );
+          return;
+        }
+
+        const isReg = authUI.tab === "register";
+        openModal("auth", isReg ? "Đăng ký tài khoản miễn phí" : "Đăng nhập DeutschA1 Pro",
+          '<div class="stack-md">' +
+            '<div class="auth-tabs">' +
+              '<button type="button" class="auth-tab-btn ' + (!isReg ? 'active' : '') + '" data-action="auth-tab" data-t="login">Đăng nhập</button>' +
+              '<button type="button" class="auth-tab-btn ' + (isReg ? 'active' : '') + '" data-action="auth-tab" data-t="register">Đăng ký mới</button>' +
+            '</div>' +
+            '<div class="text-xs text-muted" style="background:var(--teal-l);border:1px solid #B2EFE5;border-radius:11px;padding:9px 10px;color:var(--navy)">' +
+              '<b>Tặng ngay khi đăng nhập:</b> 30 lượt AI/ngày không cần cài API Key + tự động đồng bộ Sổ từ &amp; tiến trình học trên mọi thiết bị.' +
+            '</div>' +
+            (authUI.msg ? '<div class="text-xs font-bold" style="background:#EEF2FF;color:#3730A3;padding:8px 10px;border-radius:10px">' + esc(authUI.msg) + '</div>' : '') +
+            (authUI.err ? '<div class="text-xs font-bold" style="background:var(--red-bg);color:#B91C1C;padding:8px 10px;border-radius:10px">' + esc(authUI.err) + '</div>' : '') +
+            '<form id="auth-form" class="stack-sm">' +
+              '<div class="stack-xs"><label class="text-xs font-bold text-muted">Email</label><input id="auth-email" type="email" required autocomplete="email" class="input" value="' + esc(authUI.email || "") + '" placeholder="tenban@gmail.com" /></div>' +
+              '<div class="stack-xs"><label class="text-xs font-bold text-muted">Mật khẩu (tối thiểu 6 ký tự)</label><input id="auth-pass" type="password" required minlength="6" autocomplete="' + (isReg ? 'new-password' : 'current-password') + '" class="input" placeholder="••••••" /></div>' +
+              '<button type="submit" class="btn btn-teal btn-block" ' + (authUI.busy ? 'disabled' : '') + '>' + (authUI.busy ? '<span class="spinner"></span><span>Đang xử lý...</span>' : (isReg ? 'Tạo tài khoản & Học ngay' : 'Đăng nhập ngay')) + '</button>' +
+            '</form>' +
+          '</div>'
+        );
+      }
+
+      function openProModal(reason = "") {
+        const email = isLoggedIn() ? sbSession.user.email : "";
+        openModal("pro", "Nâng cấp DeutschA1 Pro",
+          '<div class="stack-md">' +
+            (reason ? '<div class="text-xs font-bold" style="background:var(--amber-bg);color:#92400E;padding:8px 10px;border-radius:10px">' + esc(reason) + '</div>' : '') +
+            '<div class="card stack-xs" style="background:linear-gradient(135deg,#121942,#1E2B6B);color:#fff;border:none">' +
+              '<div class="row-between"><span class="pill" style="background:rgba(255,255,255,0.16);color:#FDE68A">' + IC.star + '<span>GÓI HỌC ĐẦY ĐỦ A1</span></span><span class="text-xs" style="opacity:0.85">Goethe • telc • ÖSD</span></div>' +
+              '<div class="font-extrabold text-lg" style="margin-top:4px">' + esc(PRO_PRICE_TEXT) + '</div>' +
+              '<div class="text-xs" style="opacity:0.9">Mở khóa toàn bộ lộ trình tự học A1 + 200 lượt AI mỗi ngày không cần tự cài API Key.</div>' +
+            '</div>' +
+            '<table class="mini-table"><thead><tr><th>Quyền lợi</th><th>Free</th><th>Pro</th></tr></thead><tbody>' +
+              '<tr><td><b>Lượt AI / ngày</b></td><td>30 lượt</td><td><b>200 lượt</b></td></tr>' +
+              '<tr><td><b>Sổ từ SRS</b></td><td>Tối đa ' + FREE_VOCAB_LIMIT + ' từ</td><td><b>Không giới hạn</b></td></tr>' +
+              '<tr><td><b>Ngữ pháp A1</b></td><td>4 bài đầu</td><td><b>Đủ 16/16 bài</b></td></tr>' +
+              '<tr><td><b>Kho 20 Đề thi</b></td><td>3 đề mẫu</td><td><b>Đủ 20/20 đề</b></td></tr>' +
+              '<tr><td><b>Tải trước giọng AI</b></td><td>Khi bấm nghe</td><td><b>Tự tải nền &lt;0.05s</b></td></tr>' +
+            '</tbody></table>' +
+            (isLoggedIn()
+              ? '<div class="card stack-xs" style="background:#F8FAFC">' +
+                  '<div class="text-xs font-extrabold text-muted">CÁCH KÍCH HOẠT GÓI PRO</div>' +
+                  '<div class="text-xs text-muted">1. Chuyển khoản gói Pro kèm nội dung là Email đăng nhập của bạn:<br/><b class="mono" style="color:var(--navy)">' + esc(email) + '</b></div>' +
+                  '<div class="text-xs text-muted">2. Sau khi quản trị viên xác nhận kích hoạt (1–5 phút), bấm nút <b>Kiểm tra kích hoạt Pro</b> bên dưới để mở khóa ngay lập tức.</div>' +
+                  '<div class="grid-2" style="margin-top:4px">' +
+                    '<button type="button" class="btn btn-outline btn-xs" data-action="copy-email">Sao chép Email</button>' +
+                    '<button type="button" class="btn btn-teal btn-xs" data-action="sb-check-pro">Kiểm tra kích hoạt Pro</button>' +
+                  '</div>' +
+                '</div>'
+              : '<button type="button" class="btn btn-teal btn-block" data-action="open-auth">Đăng ký / Đăng nhập tài khoản trước</button>') +
+          '</div>'
+        );
+      }
+
       function openSettingsModal(showKey = false, testMsg = "") {
         const k = getSavedKey();
-        openModal("settings", "Cài đặt API Key, PWA & Sao lưu",
+        const logged = isLoggedIn();
+        const q = aiQuotaInfo();
+        openModal("settings", "Cài đặt, Tài khoản & PWA",
           '<div class="stack-md">' +
-            '<div class="card stack-xs" style="background:#F8FAFC"><div class="row-between"><span class="text-xs font-extrabold text-muted">GEMINI API KEY CÁ NHÂN</span><span class="pill ' + (k ? 'pill-teal' : 'pill-amber') + '">' + (k ? 'Đã lưu Key' : 'Chưa gắn Key riêng') + '</span></div>' +
-              '<div class="text-xs text-muted">Dùng miễn phí cho Đọc giọng AI, Tra từ AI, Nhập hàng loạt AI, Chấm Phát âm &amp; Viết. Lấy key miễn phí tại <b>aistudio.google.com</b> → Get API key.</div>' +
-              '<div class="row"><input id="set-key" type="' + (showKey ? 'text' : 'password') + '" class="input flex-1 mono" value="' + esc(k) + '" placeholder="AIzaSy..." /><button type="button" class="btn btn-outline btn-xs" data-action="tog-k">' + (showKey ? 'Ẩn' : 'Hiện') + '</button></div>' +
-              '<div class="row-wrap"><button type="button" class="btn btn-teal btn-xs" data-action="save-k">Lưu Key</button><button type="button" class="btn btn-navy btn-xs" data-action="test-k">Test kết nối AI</button><button type="button" class="btn btn-danger btn-xs" data-action="del-k">Xóa Key</button></div>' +
-              (testMsg ? '<div class="text-xs font-bold" style="color:var(--navy)">' + esc(testMsg) + '</div>' : '') + '</div>' +
+            '<div class="card stack-xs" style="background:#F8FAFC">' +
+              '<div class="row-between"><span class="text-xs font-extrabold text-muted">TÀI KHOẢN &amp; CỔNG AI MÁY CHỦ</span><span class="pill ' + (logged ? (q.pro ? 'pill-amber' : 'pill-teal') : 'pill-amber') + '">' + (logged ? (q.pro ? '★ PRO' : 'FREE • ' + q.left + '/' + q.limit + ' AI') : 'Chưa đăng nhập') + '</span></div>' +
+              '<div class="text-xs text-muted">' + (logged ? ('Email: <b>' + esc(sbSession.user.email) + '</b>. Đang dùng AI trực tiếp qua máy chủ an toàn, không cần tự dán API Key.') : 'Đăng nhập tài khoản để dùng ngay <b>30 lượt AI miễn phí/ngày</b> và đồng bộ sổ từ lên đám mây.') + '</div>' +
+              '<div class="row-wrap">' +
+                '<button type="button" class="btn btn-teal btn-xs" data-action="open-auth">' + (logged ? 'Quản lý tài khoản' : 'Đăng nhập / Đăng ký') + '</button>' +
+                '<button type="button" class="btn btn-navy btn-xs" data-action="test-k">Test kết nối AI</button>' +
+                (logged && !q.pro ? '<button type="button" class="btn btn-indigo btn-xs" data-action="open-pro">Nâng cấp Pro</button>' : '') +
+              '</div>' +
+              (testMsg ? '<div class="text-xs font-bold" style="color:var(--navy)">' + esc(testMsg) + '</div>' : '') +
+            '</div>' +
+            '<div class="card stack-xs"><div class="row-between"><span class="text-xs font-extrabold text-muted">TỐC ĐỘ PHÁT ÂM (&lt; 1 GIÂY)</span><span class="pill ' + (audioCfg.mode === "smart" ? 'pill-teal' : 'pill-indigo') + '">' + (audioCfg.mode === "smart" ? 'Thông minh &lt;1s' : 'Chỉ chờ AI') + '</span></div>' +
+              '<div class="text-xs text-muted">Ở chế độ <b>Thông minh &lt;1s</b>, nếu gặp câu mới quá 0,55 giây chưa tải kịp, app phát ngay giọng máy <span class="mono">de-DE</span> và lưu ngầm giọng AI cho lần nghe sau. Tải trước nền tự bật cho gói <b>Pro</b> để tiết kiệm lượt AI gói Free.</div>' +
+              '<div class="grid-2">' +
+                '<button type="button" class="btn btn-xs ' + (audioCfg.mode === "smart" ? 'btn-teal' : 'btn-outline') + '" data-action="aud-m" data-m="smart">Thông minh &lt;1s</button>' +
+                '<button type="button" class="btn btn-xs ' + (audioCfg.mode === "ai_only" ? 'btn-indigo' : 'btn-outline') + '" data-action="aud-m" data-m="ai_only">Chỉ giọng Gemini AI</button>' +
+              '</div>' +
+              '<div class="row-between" style="margin-top:4px">' +
+                '<button type="button" class="btn btn-xs ' + (audioCfg.prefetch ? 'btn-soft' : 'btn-outline') + '" data-action="aud-pf">Tải trước nền (Pro): ' + (audioCfg.prefetch ? 'Bật' : 'Tắt') + '</button>' +
+                '<button type="button" class="btn btn-navy btn-xs" data-action="aud-test">' + IC.spk + '<span>Thử tốc độ đọc</span></button>' +
+              '</div></div>' +
             '<div class="card stack-xs"><div class="row-between"><span class="text-xs font-extrabold text-muted">TRẠNG THÁI PWA &amp; NGOẠI TUYẾN</span><span class="pill ' + (isOnline ? 'pill-teal' : 'pill-amber') + '">' + (isOnline ? 'Trực tuyến' : 'Ngoại tuyến') + '</span></div>' +
-              '<div class="text-xs text-muted">Sổ từ SRS, 16 chuyên đề Ngữ pháp, 20 Đề thi &amp; âm thanh đã nghe đều tự động lưu trong máy.</div>' +
+              '<div class="text-xs text-muted">Sổ từ SRS, Ngữ pháp, Đề thi &amp; âm thanh đã nghe đều tự động lưu trong máy để học ngoại tuyến.</div>' +
               (deferredInstall ? '<button type="button" class="btn btn-teal btn-sm btn-block" data-action="pwa-inst">Cài đặt ứng dụng ra màn hình chính</button>' : '<div class="text-xs text-sub">Trên Chrome/Android: bấm menu ⋮ → <b>Cài đặt ứng dụng</b> hoặc <b>Thêm vào màn hình chính</b>.</div>') + '</div>' +
             '<div class="card stack-xs"><div class="text-xs font-extrabold text-muted">SAO LƯU &amp; KHÔI PHỤC TIẾN TRÌNH (.JSON)</div>' +
               '<div class="grid-2"><button type="button" class="btn btn-navy btn-sm" data-action="exp-json">' + IC.dl + '<span>Sao lưu (.json)</span></button><label class="btn btn-outline btn-sm" style="cursor:pointer"><span>Khôi phục (.json)</span><input id="imp-json" type="file" accept=".json,application/json" style="display:none" /></label></div></div>' +
+            '<details class="card adv-details"' + (showKey || k ? ' open' : '') + '><summary><span>Nâng cao: Gemini API Key cá nhân (tùy chọn)</span><span class="pill pill-neutral">' + (k ? 'Đang gắn' : 'Không bắt buộc') + '</span></summary>' +
+              '<div class="stack-xs" style="margin-top:8px"><div class="text-xs text-muted">Chỉ dành cho người dùng muốn tự dùng Key riêng khi chưa đăng nhập tài khoản.</div>' +
+              '<div class="row"><input id="set-key" type="' + (showKey ? 'text' : 'password') + '" class="input flex-1 mono" value="' + esc(k) + '" placeholder="AIzaSy..." /><button type="button" class="btn btn-outline btn-xs" data-action="tog-k">' + (showKey ? 'Ẩn' : 'Hiện') + '</button></div>' +
+              '<div class="row-wrap"><button type="button" class="btn btn-teal btn-xs" data-action="save-k">Lưu Key riêng</button><button type="button" class="btn btn-danger btn-xs" data-action="del-k">Xóa Key</button></div></div></details>' +
           '</div>'
         );
       }
@@ -1636,22 +2312,59 @@
           if (act === "start-due") { stopLoop(); activeTab = "practice"; pr.src = "due"; pr.mode = "fc"; buildQ(); render(); return; }
           if (act === "spk") { e.stopPropagation(); speakDe(btn.getAttribute("data-t"), parseFloat(btn.getAttribute("data-r")) || 1, btn); return; }
           if (act === "open-settings") { openSettingsModal(false, ""); return; }
+          if (act === "open-auth") { authUI.err = ""; authUI.msg = ""; openAuthModal(); return; }
+          if (act === "open-pro") { openProModal(); return; }
+          if (act === "auth-tab") { const ae = document.getElementById("auth-email"); if (ae) authUI.email = ae.value.trim(); authUI.tab = btn.getAttribute("data-t") === "register" ? "register" : "login"; authUI.err = ""; authUI.msg = ""; openAuthModal(); return; }
+          if (act === "sb-logout") { await sbSignOut(); closeModal(); render(); showToast("Đã đăng xuất tài khoản."); return; }
+          if (act === "sb-sync") {
+            if (!isOnline) { showToast("Đang ngoại tuyến, không thể đồng bộ lúc này."); return; }
+            showToast("Đang đồng bộ dữ liệu...");
+            const ok = await pushCloudState(false);
+            await syncCloudProfile(false);
+            if (modalMode === "auth") openAuthModal();
+            render();
+            if (ok) showToast("Đã đồng bộ dữ liệu lên đám mây!");
+            return;
+          }
+          if (act === "sb-check-pro") {
+            if (!isOnline) { showToast("Cần kết nối mạng để kiểm tra gói Pro."); return; }
+            showToast("Đang kiểm tra trạng thái gói từ máy chủ...");
+            await syncCloudProfile(false);
+            render();
+            if (isProUser()) {
+              closeModal();
+              showToast("Chúc mừng! Tài khoản của bạn đã kích hoạt gói PRO!");
+            } else {
+              if (modalMode === "auth") openAuthModal();
+              else if (modalMode === "pro") openProModal("Tài khoản hiện vẫn ở gói Free. Hãy thử lại sau khi quản trị viên kích hoạt.");
+              showToast("Tài khoản hiện vẫn ở gói Free.");
+            }
+            return;
+          }
+          if (act === "copy-email" && isLoggedIn()) {
+            try { await navigator.clipboard.writeText(sbSession.user.email); showToast("Đã sao chép email: " + sbSession.user.email); }
+            catch (err) { showToast("Email của bạn: " + sbSession.user.email); }
+            return;
+          }
           if (act === "cls-m") { closeModal(); return; }
 
           // Settings actions
           if (act === "tog-k") { const inp = document.getElementById("set-key"); const show = inp && inp.type === "password"; if (inp) setSavedKey(inp.value); openSettingsModal(show, ""); return; }
-          if (act === "save-k") { const inp = document.getElementById("set-key"); if (inp) setSavedKey(inp.value); showToast("Đã lưu Gemini API Key."); openSettingsModal(false, "Đã lưu Key thành công."); return; }
+          if (act === "save-k") { const inp = document.getElementById("set-key"); if (inp) setSavedKey(inp.value); showToast("Đã lưu Gemini API Key."); openSettingsModal(false, "Đã lưu Key thành công."); render(); return; }
           if (act === "del-k") { setSavedKey(""); showToast("Đã xóa API Key cá nhân."); openSettingsModal(false, "Đã xóa Key cá nhân."); return; }
           if (act === "test-k") {
             const inp = document.getElementById("set-key"); if (inp && inp.value.trim()) setSavedKey(inp.value.trim());
-            openSettingsModal(false, "Đang kiểm tra kết nối Gemini AI...");
+            openSettingsModal(false, isLoggedIn() ? "Đang kiểm tra cổng AI máy chủ..." : "Đang kiểm tra kết nối Gemini AI...");
             try {
               const r = await fetchGemini("gemini-3-flash-preview", { contents: [{ parts: [{ text: "Trả lời đúng 1 chữ: OK" }] }] }, 0);
               const ok = !!(r && r.candidates && r.candidates[0]);
-              openSettingsModal(false, ok ? "Kết nối Gemini AI thành công!" : "Phản hồi không hợp lệ.");
-            } catch (err) { openSettingsModal(false, "Kết nối thất bại (" + (err.message || "lỗi mạng/key") + ")."); }
+              openSettingsModal(false, ok ? (isLoggedIn() ? "Kết nối cổng AI máy chủ thành công!" : "Kết nối Gemini AI thành công!") : "Phản hồi không hợp lệ.");
+            } catch (err) { openSettingsModal(false, "Kết nối thất bại: " + (err.message || "lỗi mạng/tài khoản")); }
             return;
           }
+          if (act === "aud-m") { audioCfg.mode = btn.getAttribute("data-m") === "ai_only" ? "ai_only" : "smart"; saveAudioCfg(); openSettingsModal(false, ""); showToast(audioCfg.mode === "smart" ? "Đã bật chế độ đọc nhanh <1 giây." : "Đã chuyển sang chế độ chỉ chờ giọng AI."); return; }
+          if (act === "aud-pf") { audioCfg.prefetch = !audioCfg.prefetch; saveAudioCfg(); openSettingsModal(false, ""); if (audioCfg.prefetch) pumpPrefetch(); return; }
+          if (act === "aud-test") { speakDe("Hallo! Wie geht es dir?", 1, btn, true); return; }
           if (act === "pwa-inst" && deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; openSettingsModal(false, ""); return; }
           if (act === "exp-json") {
             const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -1684,13 +2397,25 @@
           if (act === "pr-chunk") { activeTab = "practice"; pr.src = "chunk"; pr.mode = "fc"; buildQ(); render(); return; }
           if (act === "clr-dict") { vUI.res = null; vUI.err = ""; render(); return; }
           if (act === "save-dict" && vUI.res) {
-            if (!state.vocab.some((v) => v.word.toLowerCase() === vUI.res.word.toLowerCase())) { state.vocab.unshift(mkWord(vUI.res)); saveState(); showToast("Đã lưu '" + vUI.res.word + "' vào Sổ từ."); }
+            if (!state.vocab.some((v) => v.word.toLowerCase() === vUI.res.word.toLowerCase())) {
+              if (!isProUser() && state.vocab.length >= FREE_VOCAB_LIMIT) { openProModal("Sổ từ gói Free đạt tối đa " + FREE_VOCAB_LIMIT + " từ."); return; }
+              state.vocab.unshift(mkWord(vUI.res)); saveState(); showToast("Đã lưu '" + vUI.res.word + "' vào Sổ từ.");
+            }
             render(); return;
           }
           if (act === "imp-deck") {
             const dk = DECKS.find((d) => d.id === btn.getAttribute("data-id")); if (!dk) return;
-            let add = 0; dk.words.forEach((w) => { if (!state.vocab.some((v) => v.word.toLowerCase() === w.word.toLowerCase())) { state.vocab.unshift(mkWord(w)); add++; } });
-            saveState(); showToast(add ? ("Đã nạp thêm " + add + " từ mới!") : "Tất cả từ bộ này đã có trong sổ."); render(); return;
+            let add = 0, hitLimit = false;
+            dk.words.forEach((w) => {
+              if (!state.vocab.some((v) => v.word.toLowerCase() === w.word.toLowerCase())) {
+                if (!isProUser() && state.vocab.length >= FREE_VOCAB_LIMIT) { hitLimit = true; return; }
+                state.vocab.unshift(mkWord(w)); add++;
+              }
+            });
+            if (add) saveState();
+            render();
+            if (hitLimit) { openProModal("Đã chạm giới hạn " + FREE_VOCAB_LIMIT + " từ của gói Free" + (add ? (" (vừa nạp thêm " + add + " từ).") : ".")); return; }
+            showToast(add ? ("Đã nạp thêm " + add + " từ mới!") : "Tất cả từ bộ này đã có trong sổ."); return;
           }
           if (act === "del-w") { state.vocab = state.vocab.filter((v) => v.id !== btn.getAttribute("data-id")); saveState(); render(); showToast("Đã xóa từ."); return; }
 
@@ -1730,7 +2455,7 @@
           if (act === "pn-ai") { gradePron(); return; }
 
           // Grammar actions
-          if (act === "g-open") { gUI.id = parseInt(btn.getAttribute("data-id"), 10); render(); return; }
+          if (act === "g-open") { const id = parseInt(btn.getAttribute("data-id"), 10); if (!isGrammarUnlocked(id)) { openProModal("Chuyên đề ngữ pháp #" + id + " thuộc gói Pro (mở khóa đủ 16 chuyên đề A1)."); return; } gUI.id = id; render(); return; }
           if (act === "g-back") { gUI.id = null; render(); return; }
           if (act === "g-done") {
             const id = parseInt(btn.getAttribute("data-id"), 10);
@@ -1743,7 +2468,7 @@
           // Exam actions
           if (act === "ex-cmp") { exUI.cmp = !exUI.cmp; render(); return; }
           if (act === "ex-fil") { exUI.fil = btn.getAttribute("data-f"); render(); return; }
-          if (act === "ex-open") { openExam(parseInt(btn.getAttribute("data-id"), 10)); return; }
+          if (act === "ex-open") { const id = parseInt(btn.getAttribute("data-id"), 10); if (!isExamUnlocked(id)) { openProModal("Đề thi #" + id + " thuộc gói Pro (mở khóa đủ 20 đề Goethe / telc / ÖSD A1)."); return; } openExam(id); return; }
           if (act === "ex-back") { stopExTmr(); exUI.id = null; render(); return; }
           if (act === "ex-sk") { exUI.sk = btn.getAttribute("data-s"); render(); return; }
           if (act === "ex-tr") { const i = btn.getAttribute("data-i"); exUI.showT[i] = !exUI.showT[i]; render(); return; }
@@ -1797,14 +2522,47 @@
         } catch (err) {}
       });
 
-      document.addEventListener("submit", (e) => {
+      document.addEventListener("submit", async (e) => {
         try {
           e.preventDefault();
           const id = e.target && e.target.id;
           if (id === "dict-form") { const i = document.getElementById("dict-inp"); if (i) lookupWord(i.value); }
+          else if (id === "auth-form") {
+            if (!isOnline) { authUI.err = "Cần kết nối Internet để đăng nhập hoặc đăng ký."; openAuthModal(); return; }
+            const email = (document.getElementById("auth-email") || {}).value || ""; authUI.email = email.trim();
+            const pass = (document.getElementById("auth-pass") || {}).value || "";
+            if (!email.trim() || pass.length < 6) { authUI.err = "Nhập email hợp lệ và mật khẩu tối thiểu 6 ký tự."; openAuthModal(); return; }
+            authUI.busy = true; authUI.err = ""; authUI.msg = ""; openAuthModal();
+            try {
+              if (authUI.tab === "register") {
+                const res = await sbSignUp(email, pass);
+                authUI.busy = false;
+                if (res && res.needsConfirm) {
+                  authUI.msg = "Đăng ký thành công! Kiểm tra email để xác nhận rồi đăng nhập.";
+                  authUI.tab = "login";
+                  openAuthModal();
+                } else {
+                  closeModal();
+                  render();
+                  showToast("Chào mừng! Tài khoản đã tạo & tặng 30 lượt AI/ngày.");
+                }
+              } else {
+                await sbSignIn(email, pass);
+                authUI.busy = false;
+                closeModal();
+                render();
+                showToast("Đăng nhập thành công! Chào " + (sbSession && sbSession.user ? sbSession.user.email : "bạn") + ".");
+              }
+            } catch (err) {
+              authUI.busy = false;
+              authUI.err = (err && err.message) || "Đăng nhập thất bại.";
+              openAuthModal();
+            }
+          }
           else if (id === "add-w-form") {
             const w = document.getElementById("aw-word").value.trim(), m = document.getElementById("aw-mean").value.trim();
             if (!w || !m) return;
+            if (!isProUser() && state.vocab.length >= FREE_VOCAB_LIMIT) { closeModal(); openProModal("Sổ từ gói Free đạt tối đa " + FREE_VOCAB_LIMIT + " từ."); return; }
             state.vocab.unshift(mkWord({ word: w, article: document.getElementById("aw-art").value, pos: document.getElementById("aw-pos").value.trim() || "Từ vựng", meaning: m, ipa: document.getElementById("aw-ipa").value.trim(), exampleDe: document.getElementById("aw-exde").value.trim(), exampleVi: document.getElementById("aw-exvi").value.trim() }));
             saveState(); closeModal(); render(); showToast("Đã thêm từ '" + w + "' vào Sổ từ.");
           }
@@ -1829,6 +2587,7 @@
       // Immediate boot — never leaves body empty
       updateNetUI();
       render();
+      if (isLoggedIn() && isOnline) { syncCloudProfile(true).then(() => render()); }
       setInterval(() => { try { syncHeader(); } catch (e) {} }, 30000);
     })();
   </script>
